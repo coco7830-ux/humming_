@@ -1,13 +1,13 @@
 {
   "name": "Hum Studio — 허밍 멜로디",
   "short_name": "Hum Studio",
-  "description": "마이크로 흥얼거리면 즉시 멜로디로 변환하고 랜덤 멜로디를 이어붙이는 모바일 스튜디오",
+  "description": "흥얼거리면 즉시 멜로디로 변환하고, 보관함에 저장·연동하는 모바일 스튜디오",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0E1117",
-  "theme_color": "#0E1117",
+  "background_color": "#F4F5FA",
+  "theme_color": "#FFFFFF",
   "icons": [
     {
       "src": "./icon-192.png",
