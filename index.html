@@ -585,6 +585,50 @@
       touch-action: pan-x;
     }
 
+    .rhythm-guide {
+      margin-top: 9px;
+      padding: 9px 10px;
+      border-radius: 11px;
+      background: var(--soft);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .rhythm-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .meter-pills {
+      display: inline-flex;
+      gap: 3px;
+    }
+    .meter-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--sub);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    .meter-btn.active {
+      background: var(--purple);
+      border-color: var(--purple);
+      color: #fff;
+    }
+    .lyric-bars {
+      font-size: 11.5px;
+      color: var(--sub);
+      line-height: 1.45;
+    }
+    .lyric-bars strong { color: var(--text); }
+
     .note-editor {
       margin-top: 9px;
       padding: 9px 10px;
@@ -798,7 +842,7 @@
     <div class="topbar-inner">
       <div class="brand">
         <img src="./icon-192.png" alt="Hum Studio" />
-        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 6px;border-radius:99px;">v5.2</span>
+        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 6px;border-radius:99px;">v5.3</span>
       </div>
 
       <nav class="nav-tabs" aria-label="화면 전환">
@@ -868,6 +912,7 @@
         <div class="card-head">
           <span class="card-title">멜로디 한눈에 보기</span>
           <div class="roll-tools">
+            <button class="meter-btn" id="btnMetro" type="button">🥁 박자음</button>
             <div class="zoom-toggle">
               <button class="zoom-btn active" id="btnZoomFit" type="button">전체 보기</button>
               <button class="zoom-btn" id="btnZoomEdit" type="button">확대</button>
@@ -885,6 +930,19 @@
 
         <div class="roll-scroll" id="rollScroll">
           <canvas id="pianoRoll" width="600" height="184"></canvas>
+        </div>
+
+        <div class="rhythm-guide" id="rhythmGuide">
+          <div class="rhythm-top">
+            <span class="badge" id="rhythmBadge">박자: 녹음하면 자동 분석</span>
+            <div class="meter-pills" id="meterPills">
+              <button class="meter-btn active" data-meter="auto" type="button">자동</button>
+              <button class="meter-btn" data-meter="4/4" type="button">4/4</button>
+              <button class="meter-btn" data-meter="3/4" type="button">3/4</button>
+              <button class="meter-btn" data-meter="6/8" type="button">6/8</button>
+            </div>
+          </div>
+          <div class="lyric-bars" id="lyricBarsText">가사 글자 수 참고(마디별 음수)가 여기에 표시됩니다.</div>
         </div>
 
         <div class="note-editor" id="noteEditor">
@@ -1018,12 +1076,22 @@
       <div class="divider"></div>
 
       <div class="field-group">
+        <span class="field-label">흘림음 · 떨림 정리 (하~아 계단음 방지)</span>
+        <div class="seg3" id="cleanupSeg">
+          <button class="pill active" data-clean="clean" type="button">깔끔하게</button>
+          <button class="pill" data-clean="normal" type="button">보통</button>
+          <button class="pill" data-clean="off" type="button">끄기</button>
+        </div>
+        <span class="field-help">기본 [깔끔하게]는 "하~아" 흘림음이나 바이브레이션이 건반 여러 개로 쪼개지는 현상을 자동으로 정리합니다.</span>
+      </div>
+
+      <div class="field-group">
         <span class="field-label">고급 음정 인식 보정</span>
         <div class="slider-line">
           <span>짧은 튐 제거 (잡음 음표 무시)</span>
-          <strong id="minValLbl">55 ms</strong>
+          <strong id="minValLbl">70 ms</strong>
         </div>
-        <input type="range" id="minSlider" min="35" max="180" step="5" value="55" />
+        <input type="range" id="minSlider" min="35" max="180" step="5" value="70" />
         <button class="btn btn-soft-purple" id="btnReanalyze" type="button" disabled>
           현재 녹음에 이 설정 적용해서 다시 분석
         </button>
@@ -1138,6 +1206,9 @@
       displayDuration: 0,
       seamTime: null,
       detectedKey: "-",
+      rhythmInfo: null,
+      meterOverride: "auto",
+      metronomeOn: false,
 
       instrument: "piano",
       octaveShift: 0,
@@ -1149,7 +1220,8 @@
       settings: {
         sensitivity: "sensitive",
         volumeBoost: "loud",
-        minNoteMs: 55,
+        minNoteMs: 70,
+        cleanupMode: "clean",
         githubToken: "",
         gistId: "",
       },
@@ -1377,7 +1449,7 @@
     // =========================================================
     // 2. Smart Mic Pitch Extraction (Sensitive to Soft Hum, Rejects Faint Breath)
     // =========================================================
-    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs) {
+    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs, cleanupMode = "clean") {
       const trim = Math.min(Math.floor(sr * 0.03), Math.floor(audio.length / 14));
       if (!audio || audio.length - 2 * trim < Math.floor(sr * 0.20)) return [];
 
@@ -1405,7 +1477,6 @@
       const lp = makeBiquad("lowpass", Math.min(1600.0, sr * 0.45), sr);
       const filtered = applyFiltFilt(applyFiltFilt(clean, hp), lp);
 
-      // 70ms 프레임(1536)으로 빠른 멜로디도 놓치지 않고 포착
       const frameLen = 1536, hopLen = 256, halfLen = 768, fftSize = 4096;
       const numFrames = Math.max(0, Math.floor((filtered.length - frameLen) / hopLen) + 1);
       if (numFrames === 0) return [];
@@ -1500,16 +1571,12 @@
 
         const valleys = [];
         for (let t = tauMin + 1; t < tauMax; t++) {
-          if (cmndf[t] <= cmndf[t - 1] && cmndf[t] < cmndf[t + 1]) {
-            valleys.push([t, cmndf[t]]);
-          }
+          if (cmndf[t] <= cmndf[t - 1] && cmndf[t] < cmndf[t + 1]) valleys.push([t, cmndf[t]]);
         }
 
         let tau = -1;
         if (valleys.length) {
-          for (const [vt, vv] of valleys) {
-            if (vv < cfg.yinTh) { tau = vt; break; }
-          }
+          for (const [vt, vv] of valleys) { if (vv < cfg.yinTh) { tau = vt; break; } }
           if (tau === -1) {
             let bestT = valleys[0][0], bestV = valleys[0][1];
             for (let v = 1; v < valleys.length; v++) {
@@ -1519,7 +1586,6 @@
           }
         }
 
-        // 스펙트럼 홀수/짝수 배음 검증: 1옥타브 낮게 잡히는 서브하모닉 오류 교정
         if (tau !== -1) {
           srRe.fill(0); srIm.fill(0);
           for (let j = 0; j < frameLen; j++) srRe[j] = clean[s + j] * hannWin[j];
@@ -1533,19 +1599,15 @@
               const lo = Math.max(tauMin, Math.round(halfEst * 0.92));
               const hi = Math.min(tauMax, Math.round(halfEst * 1.08));
               let subT = lo, subV = cmndf[lo];
-              for (let t = lo + 1; t <= hi; t++) {
-                if (cmndf[t] < subV) { subV = cmndf[t]; subT = t; }
-              }
+              for (let t = lo + 1; t <= hi; t++) if (cmndf[t] < subV) { subV = cmndf[t]; subT = t; }
               const isVal = subT > tauMin && subT < tauMax && cmndf[subT] <= cmndf[subT - 1] && cmndf[subT] <= cmndf[subT + 1];
               if (isVal && subV < 0.52) {
                 const e1f = peakEnergyAt(fCand), e2f = peakEnergyAt(2 * fCand);
                 const e3f = peakEnergyAt(3 * fCand), e4f = peakEnergyAt(4 * fCand);
                 const e5f = peakEnergyAt(5 * fCand), e6f = peakEnergyAt(6 * fCand);
                 const eOdd = e1f + e3f + e5f, eEven = e2f + e4f + e6f;
-                const oddRatio = eOdd / (eOdd + eEven + 1e-12);
-                if (oddRatio < 0.20 && e3f < e2f * 0.14) {
-                  tau = subT;
-                  continue;
+                if (eOdd / (eOdd + eEven + 1e-12) < 0.20 && e3f < e2f * 0.14) {
+                  tau = subT; continue;
                 }
               }
             }
@@ -1569,7 +1631,6 @@
         midiF[i] = Number.isNaN(f0[i]) ? NaN : 69.0 + 12.0 * Math.log2(f0[i] / 440.0);
       }
 
-      // 1~3프레임 짧은 끊김 연결
       for (let i = 1; i < numFrames - 3; i++) {
         if (Number.isNaN(midiF[i]) && !Number.isNaN(midiF[i - 1])) {
           for (const gap of [1, 2, 3]) {
@@ -1585,25 +1646,48 @@
         }
       }
 
-      // 3프레임 미디언 필터 (빠른 음표 보존 + 1프레임 튐 제거)
+      const medRad = cleanupMode === "clean" ? 2 : 1;
       const smoothed = new Float64Array(numFrames);
       smoothed.fill(NaN);
       for (let i = 0; i < numFrames; i++) {
         if (Number.isNaN(midiF[i])) continue;
         const wv = [];
-        for (let j = Math.max(0, i - 1); j <= Math.min(numFrames - 1, i + 1); j++) {
+        for (let j = Math.max(0, i - medRad); j <= Math.min(numFrames - 1, i + medRad); j++) {
           if (!Number.isNaN(midiF[j])) wv.push(midiF[j]);
         }
         if (wv.length >= 2) smoothed[i] = medianOf(wv);
       }
 
+      // 연속 글리산도(흘림음) 프레임 표시
+      const isGliding = new Uint8Array(numFrames);
+      if (cleanupMode !== "off") {
+        const slopeTh = cleanupMode === "clean" ? 0.085 : 0.13;
+        for (let i = 2; i < numFrames - 2; i++) {
+          const s0 = smoothed[i - 2], s1 = smoothed[i - 1], s2 = smoothed[i], s3 = smoothed[i + 1], s4 = smoothed[i + 2];
+          if (Number.isNaN(s0) || Number.isNaN(s1) || Number.isNaN(s2) || Number.isNaN(s3) || Number.isNaN(s4)) continue;
+          const span = s4 - s0;
+          if (Math.abs(span) >= 4.0 * slopeTh) {
+            const sgn = span > 0 ? 1.0 : -1.0;
+            const d0 = (s1 - s0) * sgn, d1 = (s2 - s1) * sgn, d2 = (s3 - s2) * sgn, d3 = (s4 - s3) * sgn;
+            const posCnt = (d0 >= 0.05 ? 1 : 0) + (d1 >= 0.05 ? 1 : 0) + (d2 >= 0.05 ? 1 : 0) + (d3 >= 0.05 ? 1 : 0);
+            if (d0 >= -0.02 && d1 >= -0.02 && d2 >= -0.02 && d3 >= -0.02 && posCnt >= 3) isGliding[i] = 1;
+          }
+        }
+      }
+
       const hopSec = hopLen / sr;
       const minFrames = Math.max(2, Math.floor((minNoteMs / 1000.0) / hopSec));
+      const pitchTh = cleanupMode === "clean" ? 0.78 : 0.65;
       let notes = [];
       let curStart = -1, curMidi = 0, dipArmed = false;
 
       function flushNote(a, b) {
         if (b - a < minFrames) return;
+        if (cleanupMode !== "off") {
+          let gCnt = 0;
+          for (let k = a; k < b; k++) gCnt += isGliding[k];
+          if (gCnt / (b - a) > 0.60 && (b - a) * hopSec < 0.22) return;
+        }
         const segM = [];
         let dbSum = 0;
         for (let k = a; k < b; k++) {
@@ -1614,7 +1698,7 @@
         const baseMidi = clamp(Math.round(medianOf(segM)), 30, 96);
         const avgDb = dbSum / (b - a);
         const vel = clamp(0.66 + 0.30 * ((avgDb + 26.0) / 26.0), 0.60, 0.96);
-        notes.push({ start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, source: "orig" });
+        notes.push({ start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, avgDb, source: "orig" });
       }
 
       for (let i = 0; i < numFrames; i++) {
@@ -1626,7 +1710,12 @@
         if (curStart === -1) {
           curStart = i; curMidi = Math.round(val); dipArmed = false;
         } else {
-          const pitchChanged = Math.abs(val - curMidi) >= 0.65;
+          const diffP = Math.abs(val - curMidi);
+          let pitchChanged = false;
+          if (diffP >= 1.25) pitchChanged = true;
+          else if (diffP >= pitchTh && i + 1 < numFrames && !Number.isNaN(smoothed[i + 1]) && Math.abs(smoothed[i + 1] - curMidi) >= pitchTh * 0.9) {
+            pitchChanged = true;
+          }
           let reattack = false;
           if (i - curStart >= minFrames && i >= 4) {
             let prevPeak = -999;
@@ -1642,7 +1731,7 @@
       }
       if (curStart !== -1) flushNote(curStart, numFrames);
 
-      // 고립된 1옥타브 하락 음표 자동 보정
+      // 고립된 1옥타브 하락 보정
       if (notes.length >= 3) {
         const regP65 = percentileOf(notes.map((n) => n.midi), 65);
         for (let idx = 0; idx < notes.length; idx++) {
@@ -1656,30 +1745,232 @@
         }
       }
 
-      // 음정 이동 중 잠깐 끼는 초단기(<72ms) 슬라이드 경유음 제거
-      if (notes.length >= 3) {
-        const cleaned = [];
-        for (let idx = 0; idx < notes.length; idx++) {
-          const n = notes[idx];
-          const durMs = (n.end - n.start) * 1000.0;
-          if (durMs < 72.0 && idx > 0 && idx < notes.length - 1) {
-            const pN = notes[idx - 1], xN = notes[idx + 1];
-            if (n.start - pN.end <= 0.035 && xN.start - n.end <= 0.035) {
-              if ((pN.midi < n.midi && n.midi < xN.midi) || (xN.midi < n.midi && n.midi < pN.midi)) {
-                continue;
-              }
+      // 보컬 흘림음·계단음·비브라토 정리
+      if (cleanupMode !== "off" && notes.length >= 2) {
+        const maxStairMs = cleanupMode === "clean" ? 145.0 : 105.0;
+        const maxVibMs = cleanupMode === "clean" ? 135.0 : 90.0;
+
+        // A) 비브라토 샌드위치 합치기
+        for (let pass = 0; pass < 3; pass++) {
+          let changed = false;
+          const out = [];
+          let idx = 0;
+          while (idx < notes.length) {
+            if (
+              idx + 2 < notes.length &&
+              notes[idx].midi === notes[idx + 2].midi &&
+              Math.abs(notes[idx + 1].midi - notes[idx].midi) <= 1 &&
+              (notes[idx + 1].end - notes[idx + 1].start) * 1000.0 <= maxVibMs &&
+              notes[idx + 1].start - notes[idx].end <= 0.065 &&
+              notes[idx + 2].start - notes[idx + 1].end <= 0.065
+            ) {
+              out.push({
+                ...notes[idx],
+                end: notes[idx + 2].end,
+                vel: Math.max(notes[idx].vel, notes[idx + 2].vel),
+                avgDb: Math.max(notes[idx].avgDb, notes[idx + 2].avgDb),
+              });
+              idx += 3; changed = true;
+            } else {
+              out.push(notes[idx]); idx++;
             }
           }
-          cleaned.push(n);
+          notes = out;
+          if (!changed) break;
         }
-        notes = cleaned;
+
+        // B) 반음 연속 계단음 체인 제거
+        const keepB = new Array(notes.length).fill(true);
+        let i = 0;
+        while (i < notes.length) {
+          if ((notes[i].end - notes[i].start) * 1000.0 <= maxStairMs) {
+            let j = i, dir = 0;
+            while (j + 1 < notes.length) {
+              const nd = (notes[j + 1].end - notes[j + 1].start) * 1000.0;
+              const gap = notes[j + 1].start - notes[j].end;
+              const dm = notes[j + 1].midi - notes[j].midi;
+              if (nd <= maxStairMs && gap <= 0.05 && Math.abs(dm) === 1 && (dir === 0 || dm === dir)) {
+                dir = dm; j++;
+              } else break;
+            }
+            if (j - i + 1 >= 2) {
+              for (let k = i; k <= j; k++) keepB[k] = false;
+              i = j + 1; continue;
+            }
+          }
+          i++;
+        }
+        notes = notes.filter((_, k) => keepB[k]);
+
+        // C) 숨 빠지는 끝음 꼬리 흘림 제거
+        const keepC = new Array(notes.length).fill(true);
+        for (let k = 1; k < notes.length; k++) {
+          const cur = notes[k], prev = notes[k - 1];
+          const cMs = (cur.end - cur.start) * 1000.0, pMs = (prev.end - prev.start) * 1000.0;
+          const gPrev = cur.start - prev.end;
+          const gNext = k + 1 < notes.length ? notes[k + 1].start - cur.end : 9.9;
+          const drop = prev.midi - cur.midi;
+          if (cMs <= maxStairMs && pMs >= 220.0 && gPrev <= 0.05 && gNext >= 0.08 && drop >= 1 && drop <= 4 && prev.avgDb - cur.avgDb >= 3.5) {
+            keepC[k] = false;
+          }
+        }
+        notes = notes.filter((_, k) => keepC[k]);
+
+        // D) 초단기(<85ms) 슬라이드 경유음 제거
+        if (notes.length >= 3) {
+          const cleaned = [];
+          for (let idx = 0; idx < notes.length; idx++) {
+            const n = notes[idx];
+            if ((n.end - n.start) * 1000.0 < 85.0 && idx > 0 && idx < notes.length - 1) {
+              const pN = notes[idx - 1], xN = notes[idx + 1];
+              if (n.start - pN.end <= 0.04 && xN.start - n.end <= 0.04) {
+                if ((pN.midi < n.midi && n.midi < xN.midi) || (xN.midi < n.midi && n.midi < pN.midi)) continue;
+              }
+            }
+            cleaned.push(n);
+          }
+          notes = cleaned;
+        }
       }
 
+      for (const n of notes) delete n.avgDb;
       if (notes.length && notes[0].start > 0.35) {
         const shift = notes[0].start - 0.15;
         for (const n of notes) { n.start -= shift; n.end -= shift; }
       }
       return notes;
+    }
+
+    function analyzeRhythmAndMeter(notes, overrideSig = null) {
+      if (!notes || notes.length < 2) {
+        const sig = (overrideSig === "4/4" || overrideSig === "3/4" || overrideSig === "6/8") ? overrideSig : "4/4";
+        const bpb = sig === "3/4" ? 3 : (sig === "6/8" ? 6 : 4);
+        const bd = 60.0 / 96.0;
+        return {
+          bpm: 96, timeSig: sig, beatsPerBar: bpb,
+          beatDur: sig === "6/8" ? bd / 3.0 : bd,
+          barDur: sig === "6/8" ? bd * 2.0 : bd * bpb,
+          anchorTime: notes && notes.length ? notes[0].start : 0.0,
+          numBars: notes && notes.length ? 1 : 0,
+          barCounts: notes && notes.length ? [notes.length] : [],
+        };
+      }
+
+      const sorted = notes.slice().sort((a, b) => a.start - b.start);
+      const onsets = sorted.map((n) => n.start);
+      const durs = sorted.map((n) => Math.max(0.08, n.end - n.start));
+      const weights = sorted.map((n, i) => {
+        const gapBefore = i > 0 ? onsets[i] - sorted[i - 1].end : 0.5;
+        return Math.min(2.0, 0.7 + durs[i] * 1.4) * (gapBefore >= 0.16 ? 1.45 : 1.0) * (0.7 + 0.3 * (n.vel || 0.8));
+      });
+      const wSum = weights.reduce((a, b) => a + b, 0) + 1e-9;
+
+      const anchorCands = [onsets[0]];
+      if (onsets.length >= 2 && durs[0] < 0.25 && durs[1] > durs[0] * 1.3) anchorCands.push(onsets[1]);
+
+      let bestBpm = 96, bestAnchor = onsets[0], bestScore = -1e9;
+      for (let bpm = 66; bpm <= 148; bpm += 2) {
+        const beatDur = 60.0 / bpm;
+        const prior = Math.exp(-0.5 * Math.pow((bpm - 102.0) / 34.0, 2));
+        for (const anc of anchorCands) {
+          let sFull = 0, sHalf = 0;
+          for (let i = 0; i < onsets.length; i++) {
+            const rel = (onsets[i] - anc) / beatDur;
+            const dF = Math.abs(rel - Math.round(rel));
+            const dH = Math.abs(rel * 2.0 - Math.round(rel * 2.0)) / 2.0;
+            sFull += weights[i] * Math.exp(-0.5 * Math.pow(dF / 0.11, 2));
+            sHalf += weights[i] * Math.exp(-0.5 * Math.pow(dH / 0.085, 2));
+          }
+          const score = ((0.68 * sFull + 0.32 * sHalf) / wSum) * (0.82 + 0.18 * prior);
+          if (score > bestScore) { bestScore = score; bestBpm = bpm; bestAnchor = anc; }
+        }
+      }
+
+      const beatDur = 60.0 / bestBpm;
+      const eighthDur = beatDur * 0.5;
+      const lastEnd = sorted[sorted.length - 1].end;
+      const totalEighths = Math.max(6, Math.ceil((lastEnd - bestAnchor) / eighthDur));
+      const acc8 = new Float64Array(totalEighths + 4);
+      for (let i = 0; i < sorted.length; i++) {
+        const pos8 = (onsets[i] - bestAnchor) / eighthDur;
+        const idx8 = Math.round(pos8);
+        if (idx8 >= 0 && idx8 < acc8.length && Math.abs(pos8 - idx8) <= 0.32) acc8[idx8] += weights[i];
+      }
+
+      const meanSlice = (start, step) => {
+        let s = 0, c = 0;
+        for (let k = start; k < acc8.length; k += step) { s += acc8[k]; c++; }
+        return c ? s / c : 0;
+      };
+      const mean8 = meanSlice(0, 1) + 1e-9;
+      const m2 = meanSlice(2, 6), m3 = meanSlice(3, 6), m4 = meanSlice(4, 6);
+      const s4 = (meanSlice(0, 8) / mean8) * 1.15 + (meanSlice(4, 8) / mean8) * 0.45 - (meanSlice(1, 2) / mean8) * 0.55;
+      const s3 = (meanSlice(0, 6) / mean8) * 1.25 + ((m2 + m4) * 0.5 / mean8) * 0.25 - (meanSlice(1, 2) / mean8) * 0.55;
+      const weak68 = (meanSlice(1, 6) + m2 + m4 + meanSlice(5, 6)) * 0.25;
+      const s68 = (meanSlice(0, 6) / mean8) * 1.05 + (m3 / mean8) * 0.85 - (weak68 / mean8) * 0.65;
+
+      let timeSig;
+      if (overrideSig === "4/4" || overrideSig === "3/4" || overrideSig === "6/8") {
+        timeSig = overrideSig;
+      } else {
+        const totalBeats = totalEighths / 2.0;
+        if (totalEighths >= 9 && s68 > Math.max(s4, s3) + 0.14 && m3 > m2 && m3 > m4) timeSig = "6/8";
+        else if (totalBeats >= 5 && s3 > s4 + 0.22) timeSig = "3/4";
+        else timeSig = "4/4";
+      }
+
+      let beatsPerBar, clickDur, barDur, dispBpm;
+      if (timeSig === "3/4") {
+        beatsPerBar = 3; clickDur = beatDur; barDur = beatDur * 3.0; dispBpm = bestBpm;
+      } else if (timeSig === "6/8") {
+        beatsPerBar = 6; clickDur = eighthDur; barDur = eighthDur * 6.0; dispBpm = Math.max(48, Math.round(bestBpm * 2.0 / 3.0));
+      } else {
+        beatsPerBar = 4; clickDur = beatDur; barDur = beatDur * 4.0; dispBpm = bestBpm;
+      }
+
+      const numBars = Math.max(1, Math.ceil((lastEnd - bestAnchor - 0.08) / Math.max(barDur, 0.2)));
+      const barCounts = new Array(numBars).fill(0);
+      for (const n of sorted) {
+        const bIdx = clamp(Math.floor((n.start - bestAnchor + 0.06) / Math.max(barDur, 0.2)), 0, numBars - 1);
+        barCounts[bIdx]++;
+      }
+
+      return { bpm: dispBpm, timeSig, beatsPerBar, beatDur: clickDur, barDur, anchorTime: bestAnchor, numBars, barCounts };
+    }
+
+    function mixMetronomeClicks(floatPcm, rhythmInfo, sr) {
+      if (!floatPcm || !floatPcm.length || !rhythmInfo) return floatPcm;
+      const out = new Float32Array(floatPcm);
+      const beatDur = Math.max(0.12, rhythmInfo.beatDur || 0.6);
+      const bpb = rhythmInfo.beatsPerBar || 4;
+      const anc = rhythmInfo.anchorTime || 0.0;
+      const totalSec = out.length / sr;
+
+      const cLen = Math.floor(0.028 * sr);
+      const hi = new Float32Array(cLen), mid = new Float32Array(cLen), lo = new Float32Array(cLen);
+      for (let i = 0; i < cLen; i++) {
+        const t = i / sr, env = Math.exp(-150.0 * t);
+        hi[i] = (0.30 * Math.sin(2 * Math.PI * 1450 * t) + 0.12 * Math.sin(2 * Math.PI * 2900 * t)) * env;
+        mid[i] = 0.20 * Math.sin(2 * Math.PI * 1080 * t) * env;
+        lo[i] = 0.14 * Math.sin(2 * Math.PI * 820 * t) * env;
+      }
+
+      let step = 0;
+      while (true) {
+        const pos = anc + step * beatDur;
+        if (pos >= totalSec - 0.04) break;
+        const sIdx = Math.max(0, Math.floor(pos * sr));
+        const eIdx = Math.min(out.length, sIdx + cLen);
+        const inBar = step % bpb;
+        const clk = inBar === 0 ? hi : (bpb === 6 && inBar === 3 ? mid : lo);
+        for (let k = 0; k < eIdx - sIdx; k++) out[sIdx + k] += clk[k];
+        step++;
+      }
+
+      let pk = 0;
+      for (let i = 0; i < out.length; i++) { const a = Math.abs(out[i]); if (a > pk) pk = a; }
+      if (pk > 0.98) { const sc = 0.96 / pk; for (let i = 0; i < out.length; i++) out[i] *= sc; }
+      return out;
     }
 
     // =========================================================
@@ -2315,9 +2606,24 @@
       $("instBadge").textContent = INST_LABELS[state.instrument];
       $("semiVal").textContent = state.semitoneShift > 0 ? `+${state.semitoneShift}` : String(state.semitoneShift);
 
-      if (!hasNotes) $("noteSummaryText").textContent = "0음";
-      else if (hasGen) $("noteSummaryText").textContent = `내 ${state.baseNotes.length} + 추가 ${state.generatedNotes.length}음 (${state.displayDuration.toFixed(1)}초)`;
-      else $("noteSummaryText").textContent = `${state.notes.length}음 (${state.displayDuration.toFixed(1)}초)`;
+      if (!hasNotes) {
+        $("noteSummaryText").textContent = "0음";
+        $("rhythmBadge").textContent = "박자: 녹음하면 자동 분석";
+        $("lyricBarsText").textContent = "가사 글자 수 참고(마디별 음수)가 여기에 표시됩니다.";
+      } else {
+        $("noteSummaryText").textContent = hasGen
+          ? `내 ${state.baseNotes.length} + 추가 ${state.generatedNotes.length}음 (${state.displayDuration.toFixed(1)}초)`
+          : `${state.notes.length}음 (${state.displayDuration.toFixed(1)}초)`;
+        if (state.rhythmInfo) {
+          const ri = state.rhythmInfo;
+          const totBeats = ri.numBars * ri.beatsPerBar;
+          $("rhythmBadge").textContent = `${ri.timeSig}박자 · 약 ${ri.bpm} BPM · ${ri.numBars}마디(${totBeats}박)`;
+          const barTxt = ri.barCounts.slice(0, 8).map((c, idx) => `${idx + 1}마디 ${c}음`).join(" · ") + (ri.barCounts.length > 8 ? " ..." : "");
+          $("lyricBarsText").innerHTML = `<strong>가사 글자 참고:</strong> ${barTxt}`;
+        }
+      }
+      $("btnMetro").classList.toggle("active", state.metronomeOn);
+      $("btnMetro").textContent = state.metronomeOn ? "🥁 박자음 ON" : "🥁 박자음";
 
       // Sync active pills
       document.querySelectorAll("#instGrid .pill").forEach((b) => b.classList.toggle("active", b.dataset.inst === state.instrument));
@@ -2336,6 +2642,8 @@
       state.detectedKey = state.baseNotes.length
         ? detectKeyAndScale(state.baseNotes.map((n) => ({ ...n, midi: n.midi + totShift }))).label
         : "-";
+      const ov = state.meterOverride === "auto" ? null : state.meterOverride;
+      state.rhythmInfo = combined.length ? analyzeRhythmAndMeter(combined, ov) : null;
       state.synthPcm = combined.length
         ? synthesizeMelody(combined, maxEnd, state.instrument, state.settings.volumeBoost)
         : null;
@@ -2354,7 +2662,7 @@
       setTimeout(() => {
         try {
           const extracted = extractMelodyNotes(
-            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs
+            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs, state.settings.cleanupMode || "clean"
           );
           state.currentProjectId = null;
           state.currentTitle = "";
@@ -2801,18 +3109,46 @@
         ctx.restore();
       }
 
-      // Smart time ticks (avoid crowding when zoomed out)
-      const secStep = state.pxPerSec < 12 ? 8 : (state.pxPerSec < 22 ? 4 : (state.pxPerSec < 42 ? 2 : 1));
-      const maxSec = Math.ceil(state.displayDuration);
-      for (let s = 0; s <= maxSec; s += secStep) {
-        const x = gW + s * state.pxPerSec;
-        ctx.strokeStyle = "#E5E8F0";
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-        ctx.fillStyle = "#94A3B8";
-        ctx.font = "600 8.5px 'Pretendard Variable', sans-serif";
-        ctx.textAlign = "left"; ctx.textBaseline = "top";
-        ctx.fillText(`${s}s`, x + 2, 3);
+      // 마디선(1마디, 2마디...) 및 박자 눈금 표시
+      if (state.rhythmInfo && state.rhythmInfo.barDur > 0.2) {
+        const ri = state.rhythmInfo;
+        let step = 0;
+        while (true) {
+          const tPos = ri.anchorTime + step * ri.beatDur;
+          if (tPos > state.displayDuration + 0.1) break;
+          const x = gW + tPos * state.pxPerSec;
+          if (step % ri.beatsPerBar === 0) {
+            const barNo = Math.floor(step / ri.beatsPerBar) + 1;
+            ctx.strokeStyle = "#C5CCE0";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+            ctx.fillStyle = "#7C5CFF";
+            ctx.font = "700 8.5px 'Pretendard Variable', sans-serif";
+            ctx.textAlign = "left"; ctx.textBaseline = "top";
+            ctx.fillText(`${barNo}마디`, x + 2, 3);
+          } else if (state.pxPerSec * ri.beatDur >= 14) {
+            ctx.save();
+            ctx.strokeStyle = "#ECEFF6";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 3]);
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+            ctx.restore();
+          }
+          step++;
+        }
+      } else {
+        const secStep = state.pxPerSec < 12 ? 8 : (state.pxPerSec < 22 ? 4 : (state.pxPerSec < 42 ? 2 : 1));
+        const maxSec = Math.ceil(state.displayDuration);
+        for (let s = 0; s <= maxSec; s += secStep) {
+          const x = gW + s * state.pxPerSec;
+          ctx.strokeStyle = "#E5E8F0";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+          ctx.fillStyle = "#94A3B8";
+          ctx.font = "600 8.5px 'Pretendard Variable', sans-serif";
+          ctx.textAlign = "left"; ctx.textBaseline = "top";
+          ctx.fillText(`${s}s`, x + 2, 3);
+        }
       }
 
       // Clean rounded note pills + 실시간 재생 중인 음표 반짝임 강조
@@ -3166,6 +3502,9 @@
       document.querySelectorAll("#volSeg .pill").forEach((b) =>
         b.classList.toggle("active", b.dataset.vol === state.settings.volumeBoost)
       );
+      document.querySelectorAll("#cleanupSeg .pill").forEach((b) =>
+        b.classList.toggle("active", b.dataset.clean === (state.settings.cleanupMode || "clean"))
+      );
       $("minSlider").value = String(state.settings.minNoteMs);
       $("minValLbl").textContent = `${state.settings.minNoteMs} ms`;
       $("inputGhToken").value = state.settings.githubToken || "";
@@ -3197,12 +3536,14 @@
 
     $("btnPlayAll").addEventListener("click", () => {
       if (!state.synthPcm) return;
-      playFloatArray(state.synthPcm, SYNTH_SR, 0, `[${INST_LABELS[state.instrument]}] 전체 멜로디 재생 중...`);
+      const pcm = state.metronomeOn ? mixMetronomeClicks(state.synthPcm, state.rhythmInfo, SYNTH_SR) : state.synthPcm;
+      playFloatArray(pcm, SYNTH_SR, 0, `[${INST_LABELS[state.instrument]}] 전체 멜로디 재생 중...`);
     });
     $("btnPlaySeam").addEventListener("click", () => {
       if (!state.synthPcm) return;
+      const pcm = state.metronomeOn ? mixMetronomeClicks(state.synthPcm, state.rhythmInfo, SYNTH_SR) : state.synthPcm;
       const startSec = state.seamTime !== null ? Math.max(0, state.seamTime - 1.2) : 0;
-      playFloatArray(state.synthPcm, SYNTH_SR, startSec, `랜덤 연결 지점(${startSec.toFixed(1)}초)부터 재생 중...`);
+      playFloatArray(pcm, SYNTH_SR, startSec, `랜덤 연결 지점(${startSec.toFixed(1)}초)부터 재생 중...`);
     });
     $("btnPlayOrig").addEventListener("click", () => {
       const src = state.rawPreviewAudio || state.rawAudio;
@@ -3383,6 +3724,29 @@
       if (!b) return;
       state.settings.volumeBoost = b.dataset.vol;
       document.querySelectorAll("#volSeg .pill").forEach((x) => x.classList.toggle("active", x === b));
+    });
+    $("cleanupSeg").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-clean]");
+      if (!b) return;
+      state.settings.cleanupMode = b.dataset.clean;
+      document.querySelectorAll("#cleanupSeg .pill").forEach((x) => x.classList.toggle("active", x === b));
+    });
+    $("meterPills").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-meter]");
+      if (!b) return;
+      state.meterOverride = b.dataset.meter;
+      document.querySelectorAll("#meterPills .meter-btn").forEach((x) => x.classList.toggle("active", x === b));
+      if (state.notes.length) {
+        const ov = state.meterOverride === "auto" ? null : state.meterOverride;
+        state.rhythmInfo = analyzeRhythmAndMeter(state.notes, ov);
+        updateUIControls();
+        drawPianoRoll();
+      }
+    });
+    $("btnMetro").addEventListener("click", () => {
+      state.metronomeOn = !state.metronomeOn;
+      updateUIControls();
+      showToast(state.metronomeOn ? "🥁 미리듣기 박자음 켜짐" : "박자음 꺼짐");
     });
     $("minSlider").addEventListener("input", () => {
       state.settings.minNoteMs = Number($("minSlider").value);
