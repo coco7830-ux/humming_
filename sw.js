@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hum-studio-mobile-v5.9';
+const CACHE_NAME = 'hum-studio-mobile-v6';
 const ASSETS = [
   './',
   './index.html',

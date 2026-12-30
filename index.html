@@ -59,14 +59,12 @@
       overflow-x: hidden;
     }
 
-    /* Sticky Top App Bar */
+    /* Sticky Top App Bar (v6: 2-row clean mobile layout, zero vertical text crushing!) */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 30;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: #FFFFFF;
       border-bottom: 1px solid var(--border);
       padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
     }
@@ -74,21 +72,30 @@
       max-width: 640px;
       margin: 0 auto;
       display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .topbar-row1 {
+      display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      width: 100%;
     }
     .brand {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 8px;
       cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .brand:active { opacity: 0.72; }
     .top-right {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 6px;
+      flex-shrink: 0;
     }
     .sync-pill {
       border: 1px solid var(--border);
@@ -134,26 +141,30 @@
     }
 
     .nav-tabs {
-      display: inline-flex;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
       background: var(--bg);
       padding: 3px;
       border-radius: 11px;
       border: 1px solid var(--border);
-      gap: 2px;
+      gap: 3px;
     }
     .nav-tab {
       border: none;
       background: transparent;
       color: var(--sub);
       font-family: inherit;
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 700;
-      padding: 6px 11px;
+      padding: 7px 10px;
       border-radius: 8px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
       transition: all 0.15s ease;
     }
     .nav-tab.active {
@@ -882,9 +893,17 @@
   <!-- Sticky Top App Bar -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="메인 화면으로 이동">
-        <img src="./icon-192.png" alt="Hum Studio" />
-        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.9</span>
+      <div class="topbar-row1">
+        <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="메인 화면으로 이동">
+          <img src="./icon-192.png" alt="Hum Studio" />
+          <span class="brand-name">Hum Studio</span>
+          <span style="font-size:10.5px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 7px;border-radius:99px;">v6</span>
+        </div>
+
+        <div class="top-right">
+          <button class="sync-pill" id="cloudBadge" data-state="disconnected" type="button">● 미연동</button>
+          <button class="icon-btn" id="btnOpenSettings" type="button" aria-label="설정">⚙</button>
+        </div>
       </div>
 
       <nav class="nav-tabs" aria-label="화면 전환">
@@ -893,11 +912,6 @@
           📁 보관함 <span class="tab-cnt" id="libCountPill">0</span>
         </button>
       </nav>
-
-      <div class="top-right">
-        <button class="sync-pill" id="cloudBadge" data-state="disconnected" type="button">● 미연동</button>
-        <button class="icon-btn" id="btnOpenSettings" type="button" aria-label="설정">⚙</button>
-      </div>
     </div>
   </header>
 
@@ -1035,6 +1049,7 @@
             <button class="mini-pill" id="btnSemiUp" type="button">+1반음</button>
           </div>
         </div>
+        <div id="rangeHint" style="display:none;margin-top:8px;font-size:11.5px;color:#5C667A;background:#F7F8FC;border:1px solid #E5E8F0;border-radius:9px;padding:6px 9px;"></div>
       </section>
 
       <!-- Simplified Random Melody Continuation -->
@@ -1132,9 +1147,9 @@
         <span class="field-label">고급 음정 인식 보정</span>
         <div class="slider-line">
           <span>짧은 튐 제거 (잡음 음표 무시)</span>
-          <strong id="minValLbl">45 ms</strong>
+          <strong id="minValLbl">50 ms</strong>
         </div>
-        <input type="range" id="minSlider" min="25" max="160" step="5" value="45" />
+        <input type="range" id="minSlider" min="25" max="160" step="5" value="50" />
         <button class="btn btn-soft-purple" id="btnReanalyze" type="button" disabled>
           현재 녹음에 이 설정 적용해서 다시 분석
         </button>
@@ -1150,7 +1165,10 @@
           GitHub → Developer settings → <b>Tokens (classic)</b>에서 <b>[gist]</b>만 체크해 발급한 <b>ghp_...</b> 토큰을 PC와 휴대폰에 똑같이 넣으세요.
           연동되면 보관함 저장 시 PC로 자동 전송됩니다.
         </span>
-        <button class="btn btn-purple" id="btnSaveSettings" type="button">연동 확인 및 저장</button>
+        <div style="display:grid;grid-template-columns:0.85fr 1.55fr;gap:7px;">
+          <button class="btn btn-soft-red" id="btnClearToken" type="button">연동 해제</button>
+          <button class="btn btn-purple" id="btnSaveSettings" type="button">연동 확인 및 저장</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1244,7 +1262,7 @@
       settings: {
         sensitivity: "sensitive",
         volumeBoost: "loud",
-        minNoteMs: 45,
+        minNoteMs: 50,
         v58Migrated: true,
         cleanupMode: "clean",
         githubToken: "",
@@ -1512,12 +1530,13 @@
         clean[i] = (Number.isFinite(v) ? v : 0) - mean;
       }
 
-      const hp = makeBiquad("highpass", Math.min(65.0, sr * 0.05), sr);
+      // v6: 55Hz~1800Hz (저음 바리톤 C2=65Hz, E2=82Hz 감쇠 방지)
+      const hp = makeBiquad("highpass", Math.min(55.0, sr * 0.05), sr);
       const lp = makeBiquad("lowpass", Math.min(1800.0, sr * 0.45), sr);
       const filtered = applyFiltFilt(applyFiltFilt(clean, hp), lp);
 
-      // 이중 대역 모음 개방도(밝기) 신호: "미-미-미", "나-나-나", "라-라-라" 같은 유성 자음 경계 분리용
-      const loHp = makeBiquad("highpass", Math.min(80.0, sr * 0.05), sr);
+      // 이중 대역 모음 개방도(밝기) 신호: "미-미-미", "나-나-나", "라-라-라" 유성 자음 경계 분리
+      const loHp = makeBiquad("highpass", Math.min(65.0, sr * 0.05), sr);
       const loLp = makeBiquad("lowpass", Math.min(430.0, sr * 0.40), sr);
       const sigLo = applyFiltFilt(applyFiltFilt(clean, loHp), loLp);
 
@@ -1525,7 +1544,8 @@
       const hiLp = makeBiquad("lowpass", Math.min(3200.0, sr * 0.45), sr);
       const sigHi = applyFiltFilt(applyFiltFilt(clean, hiHp), hiLp);
 
-      const frameLen = 1024, hopLen = 128, halfLen = 512, fftSize = 2048;
+      // v6 핵심: 1536/768 창(저음 82Hz에서도 3주기 이상 안정 확보) + 128(5.8ms) 스텝(빠른 스타카토 정밀 대응)
+      const frameLen = 1536, hopLen = 128, halfLen = 768, fftSize = 4096;
       const numFrames = Math.max(0, Math.floor((filtered.length - frameLen) / hopLen) + 1);
       if (numFrames === 0) return [];
 
@@ -1533,7 +1553,7 @@
       const fastRms = new Float64Array(numFrames);
       const loRms = new Float64Array(numFrames);
       const hiRms = new Float64Array(numFrames);
-      const fastLen = 320, fastOff = (halfLen - fastLen) >> 1;
+      const fastLen = 448, fastOff = (halfLen - fastLen) >> 1;
       const nonZeroRms = [], nonZeroFast = [];
 
       for (let i = 0; i < numFrames; i++) {
@@ -1581,8 +1601,9 @@
         brightDb[i] = 0.25 * b0 + 0.5 * b1 + 0.25 * b2;
       }
 
+      // 전 음역: 62 Hz (C2) ~ 1200 Hz (D6)
       const tauMin = Math.max(2, Math.floor(sr / 1200.0));
-      const tauMax = Math.min(halfLen - 2, Math.floor(sr / 75.0));
+      const tauMax = Math.min(halfLen - 2, Math.floor(sr / 62.0));
 
       const xr = new Float64Array(fftSize), xi = new Float64Array(fftSize);
       const yr = new Float64Array(fftSize), yi = new Float64Array(fftSize);
@@ -1654,7 +1675,7 @@
           }
 
           let regPen = 0.0;
-          if (midiVal < 40.0) regPen = (40.0 - midiVal) * 0.03;
+          if (midiVal < 36.0) regPen = (36.0 - midiVal) * 0.04;
           else if (midiVal > 79.0) regPen = (midiVal - 79.0) * 0.03;
 
           scored.push([midiVal, 4.2 * vv + subPen + regPen]);
@@ -1749,7 +1770,7 @@
         }
       }
 
-      // 5프레임(29ms) 미디언 필터: 잔떨림 완화 + 빠른 스타카토 유지
+      // 5프레임(29ms) 미디언 필터
       const smoothed = new Float64Array(numFrames);
       smoothed.fill(NaN);
       for (let i = 0; i < numFrames; i++) {
@@ -1761,14 +1782,14 @@
         if (wv.length >= 2) smoothed[i] = medianOf(wv);
       }
 
-      // 4단계: 이중 단서 로컬 피크 음표 분할 (전대역 RMS + 모음 밝기 hi-lo)
+      // 4단계: 이중 단서 로컬 피크 음표 분할
       const hopSec = hopLen / sr;
       const minFrames = Math.max(3, Math.round((minNoteMs / 1000.0) / hopSec));
       const minNasalFrames = Math.max(minFrames, Math.round(0.110 / hopSec));
-      const localWin = 13;
+      const localWin = 14;
 
       let notes = [];
-      let curStart = -1, curMidi = 0;
+      let curStart = -1, curMidi = 0, curOnsetType = "silence";
       let dipArmed = false, dipMinDb = 999, dipIdx = -1;
       let brArmed = false, brMinDb = 999, brIdx = -1;
 
@@ -1789,7 +1810,7 @@
         return Math.abs(medianOf(vals) - refMidi) < 0.70;
       }
 
-      function flushNote(a, b) {
+      function flushNote(a, b, onsetType) {
         if (b - a < minFrames) return;
         const segM = [];
         let dbSum = 0;
@@ -1803,21 +1824,32 @@
         const vel = clamp(0.66 + 0.30 * ((avgDb + 26.0) / 26.0), 0.60, 0.96);
         const q = Math.max(1, Math.floor(segM.length / 4));
         const pDrift = medianOf(segM.slice(segM.length - q)) - medianOf(segM.slice(0, q));
-        notes.push({ start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, source: "orig", _drift: pDrift });
+
+        let hasOnset = onsetType === "silence" || onsetType === "reattack";
+        if (!hasOnset && a >= 3) {
+          let preMin = 999, bodyPk = -999;
+          for (let k = Math.max(0, a - 4); k <= a; k++) if (fastDb[k] < preMin) preMin = fastDb[k];
+          for (let k = a; k < Math.min(numFrames, b); k++) if (fastDb[k] > bodyPk) bodyPk = fastDb[k];
+          if (bodyPk - preMin >= 4.5) hasOnset = true;
+        }
+        notes.push({
+          start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, source: "orig",
+          _drift: pDrift, _avgDb: avgDb, _hasOnset: hasOnset,
+        });
       }
 
-      const pitchTh = cleanupMode === "clean" ? 0.72 : 0.65;
+      const pitchTh = cleanupMode === "clean" ? 0.74 : 0.65;
 
       for (let i = 0; i < numFrames; i++) {
         const val = smoothed[i];
         const fdb = fastDb[i];
         const bdb = brightDb[i];
         if (Number.isNaN(val)) {
-          if (curStart !== -1) { flushNote(curStart, i); curStart = -1; dipArmed = false; brArmed = false; }
+          if (curStart !== -1) { flushNote(curStart, i, curOnsetType); curStart = -1; dipArmed = false; brArmed = false; }
           continue;
         }
         if (curStart === -1) {
-          curStart = i; curMidi = Math.round(val);
+          curStart = i; curMidi = Math.round(val); curOnsetType = "silence";
           dipArmed = false; dipMinDb = fdb; dipIdx = i;
           brArmed = false; brMinDb = bdb; brIdx = i;
         } else {
@@ -1829,17 +1861,16 @@
           const pChg = pitchConfirmedChange(i, curMidi, pitchTh);
           const locStart = Math.max(curStart, i - localWin);
 
-          // 단서 A: 전대역 에너지 로컬 골짜기·반등 ("다-라-닷-닷")
           let reattackAmp = false, splitAmp = i;
           let locFPeak = -999;
           for (let k = locStart; k <= i; k++) if (fastDb[k] > locFPeak) locFPeak = fastDb[k];
           if (!dipArmed) {
-            if (i - curStart >= Math.max(3, minFrames - 2) && locFPeak - fdb >= 5.6) {
+            if (i - curStart >= Math.max(3, minFrames - 2) && locFPeak - fdb >= 5.5) {
               dipArmed = true; dipMinDb = fdb; dipIdx = i;
             }
           } else {
             if (fdb < dipMinDb) { dipMinDb = fdb; dipIdx = i; }
-            else if (fdb - dipMinDb >= 4.8 && dipIdx - curStart >= minFrames && i - dipIdx <= 18) {
+            else if (fdb - dipMinDb >= 4.6 && dipIdx - curStart >= minFrames && i - dipIdx <= 18) {
               if (lookaheadStaysOnPitch(i, curMidi, 8)) {
                 reattackAmp = true; splitAmp = dipIdx;
               } else {
@@ -1850,7 +1881,6 @@
             }
           }
 
-          // 단서 B: 모음 밝기(hi-lo) 로컬 골짜기·반등 ("미-미-미", "나-나-나", "라-라-라")
           let reattackNasal = false, splitNasal = i;
           if (curMidi <= 67 && !pChg && fdb > -14.0) {
             let locBPeak = -999;
@@ -1884,21 +1914,21 @@
           }
 
           if (pChg) {
-            flushNote(curStart, i);
-            curStart = i; curMidi = Math.round(val);
+            flushNote(curStart, i, curOnsetType);
+            curStart = i; curMidi = Math.round(val); curOnsetType = "pitch";
             dipArmed = false; brArmed = false;
           } else if (reattackAmp) {
-            flushNote(curStart, splitAmp);
-            curStart = i; curMidi = Math.round(val);
+            flushNote(curStart, splitAmp, curOnsetType);
+            curStart = i; curMidi = Math.round(val); curOnsetType = "reattack";
             dipArmed = false; brArmed = false;
           } else if (reattackNasal) {
-            flushNote(curStart, splitNasal);
-            curStart = i; curMidi = Math.round(val);
+            flushNote(curStart, splitNasal, curOnsetType);
+            curStart = i; curMidi = Math.round(val); curOnsetType = "reattack";
             dipArmed = false; brArmed = false;
           }
         }
       }
-      if (curStart !== -1) flushNote(curStart, numFrames);
+      if (curStart !== -1) flushNote(curStart, numFrames, curOnsetType);
 
       // 고립 옥타브 튐 보정
       if (notes.length >= 3) {
@@ -1914,13 +1944,15 @@
         }
       }
 
-      // 5단계: 균형 잡힌 보컬 정리
+      // 5단계: v6 앵커 중심 보컬 정리 (스쿱·끝음 쏠림·비브라토·유령 글라이드 흡수 / 독립 스타카토 보존)
       if (cleanupMode !== "off" && notes.length >= 2) {
-        const maxVibMs = cleanupMode === "clean" ? 115.0 : 80.0;
-        const maxStairMs = cleanupMode === "clean" ? 125.0 : 90.0;
-        const maxGlideMs = cleanupMode === "clean" ? 120.0 : 85.0;
+        const maxVibMs = cleanupMode === "clean" ? 135.0 : 85.0;
+        const maxStairMs = cleanupMode === "clean" ? 130.0 : 90.0;
+        const maxGlideMs = cleanupMode === "clean" ? 155.0 : 95.0;
+        const maxScoopMs = cleanupMode === "clean" ? 155.0 : 85.0;
+        const maxTailMs = cleanupMode === "clean" ? 125.0 : 80.0;
 
-        // A) 비브라토 샌드위치 합치기 (정확히 ±1반음일 때만; 같은 음 "미-미-미"는 보존)
+        // A) 비브라토 샌드위치 합치기 (정확히 ±1반음 & 새 어택 없음; 같은 음 "미-미-미" 보존)
         for (let pass = 0; pass < 3; pass++) {
           let changed = false;
           const out = [];
@@ -1931,10 +1963,16 @@
               notes[idx].midi === notes[idx + 2].midi &&
               Math.abs(notes[idx + 1].midi - notes[idx].midi) === 1 &&
               (notes[idx + 1].end - notes[idx + 1].start) * 1000.0 <= maxVibMs &&
-              notes[idx + 1].start - notes[idx].end <= 0.050 &&
-              notes[idx + 2].start - notes[idx + 1].end <= 0.050
+              notes[idx + 1].start - notes[idx].end <= 0.065 &&
+              notes[idx + 2].start - notes[idx + 1].end <= 0.065 &&
+              !notes[idx + 1]._hasOnset
             ) {
-              out.push({ ...notes[idx], end: notes[idx + 2].end, vel: Math.max(notes[idx].vel, notes[idx + 2].vel) });
+              out.push({
+                ...notes[idx],
+                end: notes[idx + 2].end,
+                vel: Math.max(notes[idx].vel, notes[idx + 2].vel),
+                _avgDb: Math.max(notes[idx]._avgDb, notes[idx + 2]._avgDb),
+              });
               idx += 3; changed = true;
             } else {
               out.push(notes[idx]); idx++;
@@ -1954,7 +1992,7 @@
               const nd = (notes[j + 1].end - notes[j + 1].start) * 1000.0;
               const gap = notes[j + 1].start - notes[j].end;
               const dm = notes[j + 1].midi - notes[j].midi;
-              if (nd <= maxStairMs && gap <= 0.040 && Math.abs(dm) === 1 && (dir === 0 || dm === dir)) {
+              if (nd <= maxStairMs && gap <= 0.045 && Math.abs(dm) === 1 && (dir === 0 || dm === dir)) {
                 dir = dm; j++;
               } else break;
             }
@@ -1967,7 +2005,7 @@
         }
         notes = notes.filter((_, k) => keepB[k]);
 
-        // C) 스마트 유령 글라이드 제거 (미→[미♭]→레→[레♭]→도 처럼 미끄러지는 중간음 제거)
+        // C) 스마트 유령 글라이드 제거
         if (notes.length >= 3) {
           for (let pass = 0; pass < 2; pass++) {
             const cleaned = [notes[0]];
@@ -1981,7 +2019,7 @@
               if (between && Math.abs(xN.midi - pN.midi) <= 4 && durMs <= maxGlideMs && gapP <= 0.075 && gapX <= 0.075) {
                 const dirPX = xN.midi > pN.midi ? 1.0 : -1.0;
                 const sameDirDrift = n._drift * dirPX;
-                const isSloping = sameDirDrift >= 0.36 || (durMs < 58.0 && (gapP <= 0.020 || gapX <= 0.020));
+                const isSloping = sameDirDrift >= 0.34 || (durMs < 60.0 && (gapP <= 0.025 || gapX <= 0.025));
                 if (isSloping && !(durMs >= 60.0 && sameDirDrift < 0.25 && gapP >= 0.025 && gapX >= 0.025)) {
                   removedAny = true; continue;
                 }
@@ -1994,7 +2032,60 @@
           }
         }
 
-        // D) 전환 직전 같은 음 꼬리 조각 병합 (예: 미(260ms) -> 미(52ms, 레로 미끄러짐) -> 레)
+        // D) 앞쪽 스쿱 진입음 흡수
+        if (notes.length >= 2) {
+          const outD = [];
+          let idx = 0;
+          while (idx < notes.length) {
+            if (idx + 1 < notes.length) {
+              const cur = notes[idx], nxt = notes[idx + 1];
+              const curMs = (cur.end - cur.start) * 1000.0;
+              const nxtMs = (nxt.end - nxt.start) * 1000.0;
+              const gap = nxt.start - cur.end;
+              const dm = Math.abs(nxt.midi - cur.midi);
+              const dirToNxt = nxt.midi > cur.midi ? 1.0 : -1.0;
+              const isShortScoop = curMs <= 105.0 && nxtMs >= Math.max(160.0, curMs * 2.2);
+              const isSlopingScoop =
+                curMs <= maxScoopMs &&
+                nxtMs >= Math.max(180.0, curMs * 1.7) &&
+                (cur._drift * dirToNxt >= 0.42 || (nxt._avgDb - cur._avgDb) >= 2.5);
+              if (gap <= 0.025 && dm >= 1 && dm <= 2 && !nxt._hasOnset && (isShortScoop || isSlopingScoop)) {
+                outD.push({ ...nxt, start: cur.start, _hasOnset: cur._hasOnset });
+                idx += 2; continue;
+              }
+            }
+            outD.push(notes[idx]); idx++;
+          }
+          notes = outD;
+        }
+
+        // E) 뒷쪽 끝음 쏠림 흡수 (긴 음 끝의 ±1반음 짧은 꼬리 점 제거)
+        if (notes.length >= 2) {
+          const outE = [notes[0]];
+          for (let idx = 1; idx < notes.length; idx++) {
+            const prev = outE[outE.length - 1], cur = notes[idx];
+            const prevMs = (prev.end - prev.start) * 1000.0;
+            const curMs = (cur.end - cur.start) * 1000.0;
+            const gapP = cur.start - prev.end;
+            const gapN = idx + 1 < notes.length ? notes[idx + 1].start - cur.end : 9.9;
+            const dm = Math.abs(cur.midi - prev.midi);
+            if (
+              prevMs >= 180.0 &&
+              curMs <= maxTailMs &&
+              prevMs >= curMs * 2.0 &&
+              gapP <= 0.025 &&
+              dm === 1 &&
+              !cur._hasOnset &&
+              (gapN >= 0.060 || (idx + 1 < notes.length && notes[idx + 1].midi !== cur.midi))
+            ) {
+              prev.end = cur.end; continue;
+            }
+            outE.push(cur);
+          }
+          notes = outE;
+        }
+
+        // F) 전환 직전 같은 음 꼬리 조각 병합
         if (notes.length >= 3) {
           const mergedOut = [notes[0]];
           for (let idx = 1; idx < notes.length; idx++) {
@@ -2019,7 +2110,7 @@
         }
       }
 
-      for (const n of notes) delete n._drift;
+      for (const n of notes) { delete n._drift; delete n._avgDb; delete n._hasOnset; }
       if (notes.length && notes[0].start > 0.35) {
         const shift = notes[0].start - 0.15;
         for (const n of notes) { n.start -= shift; n.end -= shift; }
@@ -2815,6 +2906,19 @@
       $("btnMetro").textContent = state.metronomeOn ? "🥁 박자음 ON" : "🥁 박자음";
 
       // Sync active pills
+      const rh = $("rangeHint");
+      if (hasNotes) {
+        const mids = state.notes.map((n) => n.midi);
+        const loN = Math.min(...mids), hiN = Math.max(...mids), medN = medianOf(mids);
+        if (medN < 48) {
+          rh.style.display = "block";
+          rh.textContent = `💡 감지 음역: ${midiToName(loN)} ~ ${midiToName(hiN)} (저음역) — 피아노가 낮게 들리면 위 옥타브 [+1]을 눌러보세요.`;
+        } else {
+          rh.style.display = "none";
+        }
+      } else {
+        rh.style.display = "none";
+      }
       document.querySelectorAll("#instGrid .pill").forEach((b) => b.classList.toggle("active", b.dataset.inst === state.instrument));
       document.querySelectorAll("#octGroup .mini-pill").forEach((b) => b.classList.toggle("active", Math.abs(Number(b.dataset.oct) - state.octaveShift) < 1e-6));
     }
@@ -3269,8 +3373,8 @@
         ctx.strokeStyle = "#E5E8F0";
         ctx.strokeRect(0, y0, gW - 1, rowH);
 
-        if (m % 12 === 0 || (state.zoomMode === "zoom" && rowH >= 13)) {
-          ctx.fillStyle = m % 12 === 0 ? "#334155" : "#8B95A1";
+        if (m % 12 === 0 || (m % 12 === 7 && rowH >= 6.5) || (state.zoomMode === "zoom" && rowH >= 13)) {
+          ctx.fillStyle = m % 12 === 0 ? "#334155" : "#94A3B8";
           ctx.font = `${m % 12 === 0 ? "700" : "500"} 8.5px 'Pretendard Variable', sans-serif`;
           ctx.textAlign = "right"; ctx.textBaseline = "middle";
           ctx.fillText(midiToName(m), gW - 5, y0 + rowH * 0.5);
@@ -3390,7 +3494,7 @@
     function hitTestNote(cx, cy) {
       for (let i = state.notes.length - 1; i >= 0; i--) {
         const r = noteRect(state.notes[i]);
-        if (cx >= r.x0 - 4 && cx <= r.x1 + 4 && cy >= r.y0 - 4 && cy <= r.y1 + 4) return i;
+        if (cx >= r.x0 - 7 && cx <= r.x1 + 7 && cy >= r.y0 - 7 && cy <= r.y1 + 7) return i;
       }
       return null;
     }
@@ -3976,6 +4080,18 @@
     $("minSlider").addEventListener("input", () => {
       state.settings.minNoteMs = Number($("minSlider").value);
       $("minValLbl").textContent = `${state.settings.minNoteMs} ms`;
+    });
+    $("btnClearToken").addEventListener("click", () => {
+      $("inputGhToken").value = "";
+      state.settings.githubToken = "";
+      state.settings.gistId = "";
+      state.cloudLogin = "";
+      saveSettingsToStorage();
+      updateCloudBadge("disconnected", "⚙ 설정에서 GitHub 토큰을 넣으면 PC와 자동 연동됩니다.");
+      const tb = $("tokenStatusBox");
+      tb.style.color = "var(--muted)";
+      tb.textContent = "● 연동이 해제되었습니다.";
+      showToast("클라우드 연동을 해제했습니다.");
     });
     $("btnSaveSettings").addEventListener("click", async () => {
       const newToken = sanitizeToken($("inputGhToken").value);
