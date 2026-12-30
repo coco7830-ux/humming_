@@ -81,7 +81,44 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .brand:active { opacity: 0.72; }
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .sync-pill {
+      border: 1px solid var(--border);
+      background: var(--soft);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 8px;
+      border-radius: 99px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sync-pill[data-state="connected"] {
+      background: var(--mint-soft);
+      border-color: #BCEFDE;
+      color: #0B8F67;
+    }
+    .sync-pill[data-state="syncing"] {
+      background: #FEF3C7;
+      border-color: #FCD34D;
+      color: #B45309;
+    }
+    .sync-pill[data-state="error"] {
+      background: var(--red-soft);
+      border-color: #FFD3D8;
+      color: var(--red);
     }
     .brand img {
       width: 34px;
@@ -319,7 +356,7 @@
       cursor: pointer;
     }
     .file-link:active { background: #EBEEF5; }
-    #fileInput, #humFileInput { display: none; }
+    #fileInput { display: none; }
 
     /* Status Pill */
     .status-bar {
@@ -409,8 +446,8 @@
     }
     .vault-cta-row {
       display: grid;
-      grid-template-columns: 1.35fr 1.15fr 0.85fr;
-      gap: 6px;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 7px;
     }
 
     /* Instruments & Pitch */
@@ -659,9 +696,14 @@
 
     /* Library View */
     .lib-toolbar {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .lib-sync-note {
+      font-size: 12px;
+      color: var(--sub);
+      text-align: center;
     }
     .lib-list {
       display: flex;
@@ -704,8 +746,8 @@
     }
     .lib-actions {
       display: grid;
-      grid-template-columns: 0.9fr 1.1fr 1.1fr 1fr 0.7fr;
-      gap: 5px;
+      grid-template-columns: 1fr 1.1fr 1.1fr 0.8fr;
+      gap: 6px;
     }
     .lib-actions .btn {
       padding: 8px 4px;
@@ -840,9 +882,9 @@
   <!-- Sticky Top App Bar -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
+      <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="메인 화면으로 이동">
         <img src="./icon-192.png" alt="Hum Studio" />
-        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 6px;border-radius:99px;">v5.3</span>
+        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.4</span>
       </div>
 
       <nav class="nav-tabs" aria-label="화면 전환">
@@ -852,7 +894,10 @@
         </button>
       </nav>
 
-      <button class="icon-btn" id="btnOpenSettings" type="button" aria-label="설정">⚙</button>
+      <div class="top-right">
+        <button class="sync-pill" id="cloudBadge" data-state="disconnected" type="button">● 미연동</button>
+        <button class="icon-btn" id="btnOpenSettings" type="button" aria-label="설정">⚙</button>
+      </div>
     </div>
   </header>
 
@@ -900,11 +945,10 @@
         <button class="btn btn-soft-red" id="btnStop" type="button">■ 정지</button>
       </div>
 
-      <!-- Save to App Vault + PC Sync Code CTA -->
+      <!-- Save to App Vault (Auto-Sync to PC when connected) + Export File -->
       <div class="vault-cta-row">
-        <button class="btn btn-purple" id="btnSaveToLib" type="button" disabled>💾 보관함 저장</button>
-        <button class="btn btn-soft-purple" id="btnCopyCurrentCode" type="button" disabled>📲 코드 복사</button>
-        <button class="btn" id="btnQuickExport" type="button" disabled>⬇ 파일</button>
+        <button class="btn btn-purple" id="btnSaveToLib" type="button" disabled>💾 보관함에 저장</button>
+        <button class="btn" id="btnQuickExport" type="button" disabled>⬇ 파일 저장</button>
       </div>
 
       <!-- Bird's-Eye Piano Roll -->
@@ -1037,10 +1081,9 @@
     <!-- ==================== TAB 2: LIBRARY ==================== -->
     <div class="view" id="viewLibrary">
       <div class="lib-toolbar">
-        <button class="btn btn-soft-purple" id="btnOpenImport" type="button">📥 코드 / .hum 가져오기</button>
-        <button class="btn btn-purple" id="btnCloudSync" type="button">☁ 클라우드 동기화</button>
+        <button class="btn btn-purple" id="btnCloudSync" type="button" style="width:100%;">☁ 클라우드 동기화 (PC와 연동)</button>
+        <div class="lib-sync-note" id="libSyncNote">연동되면 보관함에 저장할 때마다 PC로 자동 동기화됩니다.</div>
       </div>
-      <input type="file" id="humFileInput" accept=".hum,.json,application/json" />
 
       <div class="lib-list" id="libList"></div>
     </div>
@@ -1086,6 +1129,15 @@
       </div>
 
       <div class="field-group">
+        <span class="field-label">자동 음 연결 (짧게 흥얼거려도 긴 음으로 연결)</span>
+        <div class="seg3" id="sustainSeg" style="grid-template-columns:1fr 1fr;">
+          <button class="pill active" data-sus="on" type="button">켜기 (추천)</button>
+          <button class="pill" data-sus="off" type="button">끄기 (원음 길이)</button>
+        </div>
+        <span class="field-help">짧게 흥얼거려도 다음 음 직전까지 자연스럽게 이어지고, 끝음도 부드럽게 울립니다.</span>
+      </div>
+
+      <div class="field-group">
         <span class="field-label">고급 음정 인식 보정</span>
         <div class="slider-line">
           <span>짧은 튐 제거 (잡음 음표 무시)</span>
@@ -1100,47 +1152,28 @@
       <div class="divider"></div>
 
       <div class="field-group">
-        <span class="field-label">☁ PC ↔ 휴대폰 자동 클라우드 동기화 (선택)</span>
-        <input class="text-input" id="inputGhToken" type="password" placeholder="GitHub Personal Access Token (gist 권한)" />
+        <span class="field-label">☁ PC ↔ 휴대폰 자동 클라우드 연동</span>
+        <input class="text-input" id="inputGhToken" type="password" autocomplete="off" spellcheck="false" placeholder="GitHub Classic 토큰 (ghp_...)" />
+        <div id="tokenStatusBox" style="font-size:12px;font-weight:700;color:var(--muted);line-height:1.45;">● 현재 미연동</div>
         <span class="field-help">
-          휴대폰과 PC 설정에 같은 GitHub 토큰을 한 번만 넣어두면, [☁ 클라우드 동기화] 버튼 하나로 양쪽 보관함이 비공개 Gist를 통해 자동 병합됩니다.
-          (설정 없이도 보관함의 [기기 전송] 코드 복사/붙여넣기로 바로 주고받을 수 있어요.)
+          GitHub → Developer settings → <b>Tokens (classic)</b>에서 <b>[gist]</b>만 체크해 발급한 <b>ghp_...</b> 토큰을 PC와 휴대폰에 똑같이 넣으세요.
+          연동되면 보관함 저장 시 PC로 자동 전송됩니다.
         </span>
-        <button class="btn btn-purple" id="btnSaveSettings" type="button">설정 저장</button>
+        <button class="btn btn-purple" id="btnSaveSettings" type="button">연동 확인 및 저장</button>
       </div>
     </div>
   </div>
 
-  <!-- ==================== MODAL: EXPORT FILE / SHARE ==================== -->
+  <!-- ==================== MODAL: EXPORT FILE ==================== -->
   <div class="modal-bg" id="modalExport">
     <div class="modal-sheet">
       <div class="modal-head">
-        <span class="modal-title" id="exportModalTitle">파일 저장 / 기기 전송</span>
+        <span class="modal-title" id="exportModalTitle">파일로 저장</span>
         <button class="close-btn" data-close="modalExport" type="button">✕</button>
       </div>
-      <div class="field-help" id="exportModalSub">원하는 형식으로 저장하거나 PC로 바로 전송하세요.</div>
+      <div class="field-help" id="exportModalSub">원하는 오디오·악보 형식으로 내 기기에 저장합니다.</div>
       <button class="btn btn-purple" id="expWav" type="button">⬇ WAV 오디오 저장 (수노 업로드용)</button>
       <button class="btn" id="expMidi" type="button">⬇ MIDI (.mid) 악보 파일 저장</button>
-      <div class="divider"></div>
-      <button class="btn btn-soft-purple" id="expCopyCode" type="button">📋 PC 전송용 동기화 코드 복사</button>
-      <button class="btn btn-soft" id="expHumFile" type="button">📦 .hum 프로젝트 파일로 저장</button>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: IMPORT CODE / FILE ==================== -->
-  <div class="modal-bg" id="modalImport">
-    <div class="modal-sheet">
-      <div class="modal-head">
-        <span class="modal-title">📥 PC · 다른 기기에서 가져오기</span>
-        <button class="close-btn" data-close="modalImport" type="button">✕</button>
-      </div>
-      <div class="field-group">
-        <span class="field-label">동기화 코드 붙여넣기 (HUM1:...)</span>
-        <textarea class="text-area" id="importCodeBox" placeholder="PC 앱에서 복사한 HUM1:... 코드를 여기에 붙여넣으세요"></textarea>
-        <button class="btn btn-purple" id="btnConfirmImportCode" type="button">코드로 보관함에 추가</button>
-      </div>
-      <div class="divider"></div>
-      <button class="btn btn-soft" id="btnPickHumFile" type="button">📂 .hum 파일 불러오기</button>
     </div>
   </div>
 
@@ -1222,9 +1255,15 @@
         volumeBoost: "loud",
         minNoteMs: 70,
         cleanupMode: "clean",
+        smartSustain: true,
         githubToken: "",
         gistId: "",
+        deletedIds: [],
       },
+      cloudState: "disconnected",
+      cloudLogin: "",
+      syncBusy: false,
+      lastSyncMs: 0,
 
       library: [],
       exportTarget: null, // { title, notes, instrument, duration, baseNotes, generatedNotes, octaveShift, semitoneShift, detectedKey }
@@ -1449,7 +1488,32 @@
     // =========================================================
     // 2. Smart Mic Pitch Extraction (Sensitive to Soft Hum, Rejects Faint Breath)
     // =========================================================
-    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs, cleanupMode = "clean") {
+    function applySmartSustain(notes) {
+      if (!notes || !notes.length) return notes;
+      const out = notes.slice().sort((a, b) => a.start - b.start).map((n) => ({ ...n }));
+      for (let i = 0; i < out.length; i++) {
+        if (i + 1 < out.length) {
+          const gap = out[i + 1].start - out[i].end;
+          if (gap > 0.025) {
+            if (gap <= 0.58) out[i].end = out[i + 1].start - 0.025;
+            else if (gap <= 1.35) {
+              const extra = Math.min(gap - 0.14, 0.65);
+              if (extra > 0) out[i].end += extra;
+            } else {
+              out[i].end += 0.40;
+            }
+          }
+        } else {
+          out[i].end += 0.42;
+        }
+        if (i + 1 < out.length && out[i].end > out[i + 1].start - 0.02) {
+          out[i].end = Math.max(out[i].start + 0.06, out[i + 1].start - 0.02);
+        }
+      }
+      return out;
+    }
+
+    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs, cleanupMode = "clean", smartSustain = true) {
       const trim = Math.min(Math.floor(sr * 0.03), Math.floor(audio.length / 14));
       if (!audio || audio.length - 2 * trim < Math.floor(sr * 0.20)) return [];
 
@@ -1834,6 +1898,7 @@
       }
 
       for (const n of notes) delete n.avgDb;
+      if (smartSustain && notes.length) notes = applySmartSustain(notes);
       if (notes.length && notes[0].start > 0.35) {
         const shift = notes[0].start - 0.15;
         for (const n of notes) { n.start -= shift; n.end -= shift; }
@@ -2086,7 +2151,7 @@
         }
       }
 
-      const seamStart = sorted[sorted.length - 1].end + randRange(0.12, 0.25);
+      const seamStart = sorted[sorted.length - 1].end + randRange(0.06, 0.16);
       const totalSpan = Math.max(4.0, extraSec);
       const targetEnd = seamStart + totalSpan;
       let curT = seamStart;
@@ -2221,7 +2286,7 @@
     }
 
     function synthPianoNote(freq, dur, vel, sr) {
-      const n = Math.floor((dur + 0.34) * sr);
+      const n = Math.floor((dur + 0.58) * sr);
       const sig = new Float64Array(n);
       const harms = [[1.0, 1.0, 1.2], [2.0, 0.48, 1.95], [3.0, 0.25, 2.85], [4.0, 0.14, 4.0], [5.0, 0.075, 5.4], [6.0, 0.04, 7.0]];
       const pDec = Math.max(0.68, Math.pow(freq / 261.63, 0.50)), invSr = 1.0 / sr;
@@ -2234,12 +2299,12 @@
       if (hLen > 4) { const rng = seededRand(Math.floor(freq * 100)); for (let i = 0; i < hLen; i++) sig[i] += 0.045 * rng() * Math.exp((-8.0 * i) / hLen); }
       const att = Math.min(n, Math.floor(0.005 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-5.0 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.72, sr, 10);
     }
 
     function synthEpNote(freq, dur, vel, sr) {
-      const n = Math.floor((dur + 0.38) * sr), sig = new Float64Array(n), invSr = 1.0 / sr;
+      const n = Math.floor((dur + 0.50) * sr), sig = new Float64Array(n), invSr = 1.0 / sr;
       const w1 = 2.0 * Math.PI * freq, w2 = w1 * 2, w3 = w1 * 3, w7 = w1 * 7, wT = 2.0 * Math.PI * 4.4;
       const u3 = freq * 3 < sr * 0.45, u7 = freq * 7 < sr * 0.45;
       for (let i = 0; i < n; i++) {
@@ -2251,12 +2316,12 @@
       }
       const att = Math.min(n, Math.floor(0.006 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.6 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.8 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.70, sr, 10);
     }
 
     function synthGuitarNote(freq, dur, vel, sr) {
-      const n = Math.floor((dur + 0.48) * sr);
+      const n = Math.floor((dur + 0.58) * sr);
       let sig = new Float64Array(n);
       const invSr = 1.0 / sr, beta = 0.14, pf = Math.max(0.65, Math.pow(freq / 220.0, 0.42)), iB = 0.000042;
       for (let k = 1; k <= 10; k++) {
@@ -2281,7 +2346,7 @@
       sig = applyBiquad(sig, makeBiquad("lowpass", 3300.0, sr));
       const att = Math.min(n, Math.floor(0.004 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.8 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.72, sr, 12);
     }
 
@@ -2308,7 +2373,7 @@
       const att = Math.min(n, Math.floor(Math.min(0.072, Math.max(0.022, dur * 0.28)) * sr));
       const relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.pow(Math.sin((Math.PI * 0.5 * i) / att), 1.3);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.8 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.66, sr, 15);
     }
 
@@ -2357,7 +2422,7 @@
       }
       const att = Math.min(n, Math.floor(0.008 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-5.0 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.68, sr, 12);
     }
 
@@ -2448,11 +2513,20 @@
     function encodeMidiBlob(notes, instrument) {
       const tpq = 480, tps = tpq * 2.0;
       const prog = { piano: 0, ep: 4, guitar: 24, strings: 48, flute: 73, synth: 81 }[instrument] ?? 0;
+      const sortedM = notes.slice().sort((a, b) => a.start - b.start);
       const events = [];
-      for (const n of notes) {
+      for (let idx = 0; idx < sortedM.length; idx++) {
+        const n = sortedM[idx];
         const m = clamp(Math.round(n.midi), 0, 127);
         const tOn = Math.max(0, Math.round(n.start * tps));
-        const tOff = Math.max(tOn + 20, Math.round(n.end * tps));
+        let tOff = Math.max(tOn + 20, Math.round(n.end * tps));
+        for (let j = idx + 1; j < sortedM.length; j++) {
+          if (clamp(Math.round(sortedM[j].midi), 0, 127) === m) {
+            const nextOn = Math.max(0, Math.round(sortedM[j].start * tps));
+            if (nextOn > tOn + 10 && tOff > nextOn - 5) tOff = Math.max(tOn + 10, nextOn - 5);
+            break;
+          }
+        }
         const vel = clamp(Math.round(n.vel * 127), 30, 127);
         events.push([tOn, 1, [0x90, m, vel]]); events.push([tOff, 0, [0x80, m, 0]]);
       }
@@ -2474,67 +2548,62 @@
       return new Blob([total], { type: "audio/midi" });
     }
 
-    function encodeShareCode(item) {
-      const pack = (arr) => (arr || []).map((n) => [
-        Math.round(n.start * 1000) / 1000,
-        Math.round(n.end * 1000) / 1000,
-        Math.round(n.midi),
-        Math.round((n.vel || 0.8) * 100) / 100,
-      ]);
-      const compact = {
-        v: 1,
-        id: item.id,
-        t: item.title,
-        i: item.instrument || "piano",
-        o: item.octaveShift || 0,
-        s: item.semitoneShift || 0,
-        k: item.detectedKey || "C Major",
-        b: pack(item.baseNotes),
-        g: pack(item.generatedNotes),
-      };
-      const bytes = new TextEncoder().encode(JSON.stringify(compact));
-      let bin = "";
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-      return `HUM1:${b64}`;
+    function sanitizeToken(raw) {
+      return String(raw || "").trim().replace(/^["']|["']$/g, "").replace(/\s+/g, "");
     }
 
-    function decodeShareCodeOrJson(rawText) {
-      const trimmed = (rawText || "").trim();
-      if (!trimmed) throw new Error("입력된 내용이 없습니다.");
-      if (trimmed.startsWith("HUM1:")) {
-        let b64 = trimmed.slice(5).replace(/-/g, "+").replace(/_/g, "/");
-        while (b64.length % 4) b64 += "=";
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const obj = JSON.parse(new TextDecoder().decode(bytes));
-        const unpack = (arr, src) => (arr || []).map((x) => ({
-          start: Number(x[0]), end: Number(x[1]), midi: Number(x[2]), vel: Number(x[3] ?? 0.8), source: src,
-        }));
-        const bNotes = unpack(obj.b, "orig");
-        const gNotes = unpack(obj.g, "gen");
-        const all = [...bNotes, ...gNotes];
-        const dur = all.length ? Math.max(...all.map((n) => n.end)) + 0.25 : 1.0;
-        return [{
-          id: obj.id || makeId(),
-          title: obj.t || "가져온 멜로디",
-          createdAt: formatNow(),
-          updatedAt: Date.now(),
-          instrument: obj.i || "piano",
-          octaveShift: Number(obj.o || 0),
-          semitoneShift: Number(obj.s || 0),
-          detectedKey: obj.k || detectKeyAndScale(bNotes).label,
-          duration: dur,
-          baseNotes: bNotes,
-          generatedNotes: gNotes,
-        }];
+    function githubErrMsg(status, detail, token) {
+      if (status === 401) {
+        if (token.startsWith("github_pat_")) {
+          return "인증 실패(401): Fine-grained 토큰(github_pat_...)은 Gist 동기화가 거절됩니다. Tokens (classic)에서 [gist]만 체크해 ghp_... 토큰으로 발급해 주세요.";
+        }
+        return "인증 실패(401): 토큰이 만료·삭제되었거나 오타가 있습니다. GitHub에서 Classic 토큰(ghp_..., gist 체크)을 새로 발급해 넣어주세요.";
       }
-      const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) return parsed;
-      if (parsed && Array.isArray(parsed.items)) return parsed.items;
-      if (parsed && Array.isArray(parsed.baseNotes)) return [parsed];
-      throw new Error("올바른 Hum Studio 코드 또는 .hum 파일이 아닙니다.");
+      if (status === 403) return `권한 부족(403): 토큰에 [gist] 권한이 체크되어 있는지 확인해 주세요. ${detail || ""}`;
+      if (status === 404) return `경로/권한 오류(404): 토큰에 [gist] 권한이 빠져 있을 수 있습니다. ${detail || ""}`;
+      return `GitHub 오류(${status}): ${detail || "잠시 후 다시 시도해 주세요."}`;
+    }
+
+    async function verifyGithubToken(rawToken) {
+      const token = sanitizeToken(rawToken);
+      if (!token) return { ok: false, state: "disconnected", message: "토큰이 입력되지 않았습니다." };
+      for (let i = 0; i < token.length; i++) {
+        if (token.charCodeAt(i) > 127) {
+          return { ok: false, state: "error", message: "토큰에 한글이나 특수 문자가 섞여 있습니다. 영문·숫자 토큰만 붙여넣어 주세요." };
+        }
+      }
+      try {
+        const res = await fetch("https://api.github.com/user", {
+          cache: "no-store",
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
+        });
+        if (!res.ok) {
+          let detail = "";
+          try { detail = (await res.json()).message || ""; } catch (_) {}
+          return { ok: false, state: "error", message: githubErrMsg(res.status, detail, token) };
+        }
+        const user = await res.json();
+        const login = user.login || "GitHub";
+        if (token.startsWith("github_pat_")) {
+          return {
+            ok: false, state: "error", login,
+            message: "Fine-grained 토큰(github_pat_...)은 Gist 동기화를 지원하지 않습니다. Tokens (classic)에서 [gist]만 체크해 ghp_... 토큰으로 발급해 주세요.",
+          };
+        }
+        const scopesHdr = res.headers.get("X-OAuth-Scopes");
+        if (scopesHdr !== null) {
+          const scopes = scopesHdr.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+          if (!scopes.includes("gist")) {
+            return {
+              ok: false, state: "error", login,
+              message: `계정(@${login})은 확인됐지만 [gist] 권한이 체크되지 않았습니다. GitHub에서 [gist]를 체크해 새 토큰을 발급해 주세요.`,
+            };
+          }
+        }
+        return { ok: true, state: "connected", login, message: `● @${login} 계정과 정상 연동되었습니다.` };
+      } catch (err) {
+        return { ok: false, state: "error", message: `네트워크 연결 실패: ${err.message || err}` };
+      }
     }
 
     function triggerDownload(blob, filename) {
@@ -2594,7 +2663,6 @@
       $("btnPlaySeam").disabled = !hasGen;
       $("btnPlayOrig").disabled = !hasRaw;
       $("btnSaveToLib").disabled = !hasNotes;
-      $("btnCopyCurrentCode").disabled = !hasNotes;
       $("btnQuickExport").disabled = !hasNotes;
       $("btnExtend").disabled = !hasBase;
       $("btnCommit").disabled = !hasGen;
@@ -2662,7 +2730,7 @@
       setTimeout(() => {
         try {
           const extracted = extractMelodyNotes(
-            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs, state.settings.cleanupMode || "clean"
+            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs, state.settings.cleanupMode || "clean", state.settings.smartSustain !== false
           );
           state.currentProjectId = null;
           state.currentTitle = "";
@@ -3217,6 +3285,39 @@
     // =========================================================
     // 9. App Library (보관함) & PC ↔ Phone Sync (Code + .hum + GitHub Gist)
     // =========================================================
+    function updateCloudBadge(stName, noteText) {
+      state.cloudState = stName;
+      const badge = $("cloudBadge");
+      badge.dataset.state = stName;
+      if (stName === "connected") {
+        badge.textContent = "● 연동중";
+      } else if (stName === "syncing") {
+        badge.textContent = "● 동기화중";
+      } else if (stName === "error") {
+        badge.textContent = "● 인증오류";
+      } else {
+        badge.textContent = "● 미연동";
+      }
+      if (noteText) $("libSyncNote").textContent = noteText;
+    }
+
+    async function checkCloudOnStartup() {
+      const tok = sanitizeToken(state.settings.githubToken);
+      if (!tok) {
+        updateCloudBadge("disconnected", "⚙ 설정에서 GitHub 토큰을 넣으면 PC와 자동 연동됩니다.");
+        return;
+      }
+      updateCloudBadge("syncing");
+      const res = await verifyGithubToken(tok);
+      if (res.ok) {
+        state.cloudLogin = res.login || "";
+        updateCloudBadge("connected", `● @${state.cloudLogin} 연동중 — 저장하면 PC로 자동 동기화됩니다.`);
+        runCloudSync(true);
+      } else {
+        updateCloudBadge("error", "인증 오류 — ⚙ 설정에서 토큰을 확인해 주세요.");
+      }
+    }
+
     function saveCurrentToLibrary() {
       if (!state.notes.length) return;
       const defaultName = state.currentTitle || `멜로디 ${state.library.length + 1} (${state.detectedKey})`;
@@ -3250,7 +3351,12 @@
 
       saveLibraryToStorage();
       renderLibrary();
-      showToast(`"${cleanTitle}" 보관함에 저장했어요!`);
+      if (state.cloudState === "connected") {
+        showToast(`"${cleanTitle}" 저장! PC로 자동 동기화 중...`);
+        runCloudSync(true, `💾 "${cleanTitle}" 저장 & ☁ PC 동기화 완료!`);
+      } else {
+        showToast(`"${cleanTitle}" 보관함에 저장했어요!`);
+      }
     }
 
     function loadItemIntoStudio(item) {
@@ -3259,7 +3365,7 @@
       state.currentTitle = item.title;
       state.rawAudio = null;
       state.rawPreviewAudio = null;
-      state.rawDuration = item.duration || 0;
+      state.rawDuration = 0; // 빈 여백 잔류 버그 방지
       state.instrument = item.instrument || "piano";
       state.octaveShift = Number(item.octaveShift || 0);
       state.semitoneShift = Number(item.semitoneShift || 0);
@@ -3274,7 +3380,7 @@
 
     function previewLibraryItem(item) {
       const { combined, maxEnd } = computeNotesForItem(
-        item.baseNotes, item.generatedNotes, item.octaveShift || 0, item.semitoneShift || 0, item.duration || 0
+        item.baseNotes, item.generatedNotes, item.octaveShift || 0, item.semitoneShift || 0, 0
       );
       if (!combined.length) return;
       const pcm = synthesizeMelody(combined, maxEnd, item.instrument || "piano", state.settings.volumeBoost);
@@ -3284,8 +3390,8 @@
 
     function openExportModal(target) {
       state.exportTarget = target;
-      $("exportModalTitle").textContent = `"${target.title}" 내보내기`;
-      $("exportModalSub").textContent = `${target.detectedKey} · ${INST_LABELS[target.instrument] || "피아노"} · ${target.duration.toFixed(1)}초`;
+      $("exportModalTitle").textContent = `"${target.title}" 파일 저장`;
+      $("exportModalSub").textContent = `${target.detectedKey} · ${INST_LABELS[target.instrument] || "피아노"} · ${(target.duration || 0).toFixed(1)}초`;
       $("modalExport").classList.add("open");
     }
 
@@ -3297,7 +3403,7 @@
       if (!state.library.length) {
         const empty = document.createElement("div");
         empty.className = "card lib-empty";
-        empty.innerHTML = "아직 저장된 멜로디가 없어요.<br/>스튜디오에서 녹음한 뒤 <b>[💾 보관함에 저장]</b>을 누르면<br/>여기에서 천천히 다시 듣고 파일로 저장할 수 있어요.";
+        empty.innerHTML = "아직 저장된 멜로디가 없어요.<br/>스튜디오에서 녹음한 뒤 <b>[💾 보관함에 저장]</b>을 누르면<br/>여기 저장되고, PC 연동 시 자동으로 넘어갑니다.";
         list.appendChild(empty);
         return;
       }
@@ -3341,13 +3447,22 @@
         acts.appendChild(mk("▶ 듣기", "btn-soft-mint", () => previewLibraryItem(item)));
         acts.appendChild(mk("불러오기", "btn-soft-purple", () => loadItemIntoStudio(item)));
         acts.appendChild(mk("⬇ 파일", "", () => openExportModal(item)));
-        acts.appendChild(mk("📲 전송", "btn-soft", () => copyItemCode(item)));
         acts.appendChild(mk("삭제", "btn-soft-red", () => {
           if (!confirm(`"${item.title}"을(를) 보관함에서 삭제할까요?`)) return;
           state.library = state.library.filter((x) => x.id !== item.id);
+          if (item.id) {
+            const d = Array.isArray(state.settings.deletedIds) ? state.settings.deletedIds : [];
+            if (!d.includes(item.id)) d.push(item.id);
+            state.settings.deletedIds = d.slice(-200);
+            saveSettingsToStorage();
+          }
           saveLibraryToStorage();
           renderLibrary();
-          showToast("삭제되었습니다.");
+          if (state.cloudState === "connected") {
+            runCloudSync(true, "삭제 완료 & 클라우드에도 반영했어요.");
+          } else {
+            showToast("삭제되었습니다.");
+          }
         }));
 
         card.appendChild(top);
@@ -3356,57 +3471,19 @@
       });
     }
 
-    async function copyItemCode(item) {
-      const code = encodeShareCode(item);
-      try {
-        await navigator.clipboard.writeText(code);
-        showToast("동기화 코드 복사 완료! PC 앱에서 붙여넣기하세요.");
-      } catch (_) {
-        prompt("아래 코드를 전체 복사해서 PC 앱에 붙여넣으세요:", code);
-      }
-    }
-
-    function mergeImportedItems(items) {
-      let added = 0;
-      for (const it of items) {
-        if (!it || !Array.isArray(it.baseNotes)) continue;
-        const id = it.id || makeId();
-        const existing = state.library.findIndex((x) => x.id === id);
-        const normalized = {
-          id,
-          title: it.title || "가져온 멜로디",
-          createdAt: it.createdAt || formatNow(),
-          updatedAt: it.updatedAt || Date.now(),
-          instrument: it.instrument || "piano",
-          octaveShift: Number(it.octaveShift || 0),
-          semitoneShift: Number(it.semitoneShift || 0),
-          detectedKey: it.detectedKey || detectKeyAndScale(it.baseNotes).label,
-          duration: Number(it.duration || 1.0),
-          baseNotes: it.baseNotes,
-          generatedNotes: it.generatedNotes || [],
-        };
-        if (existing >= 0) {
-          if ((normalized.updatedAt || 0) >= (state.library[existing].updatedAt || 0)) {
-            state.library[existing] = normalized;
-          }
-        } else {
-          state.library.unshift(normalized);
-          added++;
-        }
-      }
-      state.library.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-      saveLibraryToStorage();
-      renderLibrary();
-      return added;
-    }
-
-    async function runCloudSync() {
-      const token = (state.settings.githubToken || "").trim();
+    async function runCloudSync(silent = false, afterToast = null) {
+      if (state.syncBusy) return;
+      const token = sanitizeToken(state.settings.githubToken);
       if (!token) {
-        showToast("먼저 ⚙ 설정에서 GitHub 토큰을 입력해 주세요.");
-        openSettingsModal();
+        if (!silent) {
+          showToast("먼저 ⚙ 설정에서 GitHub Classic 토큰(ghp_...)을 입력해 주세요.");
+          openSettingsModal();
+        }
         return;
       }
+
+      state.syncBusy = true;
+      updateCloudBadge("syncing");
       const btn = $("btnCloudSync");
       btn.disabled = true;
       btn.textContent = "☁ 동기화 중...";
@@ -3419,20 +3496,27 @@
       const GIST_FILE = "hum_studio_library.json";
 
       try {
+        // 1) 토큰·gist 권한 먼저 명확히 검증 (401 원인 숨기지 않음!)
+        const chk = await verifyGithubToken(token);
+        if (!chk.ok) throw new Error(chk.message);
+        state.cloudLogin = chk.login || state.cloudLogin;
+
         let gistId = (state.settings.gistId || "").trim();
         let remoteItems = [];
 
-        // Auto-discover existing hum_studio_library.json gist if gistId is blank
         if (!gistId) {
-          const listRes = await fetch("https://api.github.com/gists?per_page=30", { headers });
-          if (!listRes.ok) throw new Error(`GitHub 인증 오류 (${listRes.status})`);
+          const listRes = await fetch("https://api.github.com/gists?per_page=50", { cache: "no-store", headers });
+          if (!listRes.ok) {
+            let detail = ""; try { detail = (await listRes.json()).message || ""; } catch (_) {}
+            throw new Error(githubErrMsg(listRes.status, detail, token));
+          }
           const gists = await listRes.json();
           const found = gists.find((g) => g.files && g.files[GIST_FILE]);
           if (found) gistId = found.id;
         }
 
         if (gistId) {
-          const getRes = await fetch(`https://api.github.com/gists/${gistId}`, { headers });
+          const getRes = await fetch(`https://api.github.com/gists/${gistId}`, { cache: "no-store", headers });
           if (getRes.ok) {
             const gData = await getRes.json();
             const fileObj = gData.files && gData.files[GIST_FILE];
@@ -3440,15 +3524,18 @@
               const parsed = JSON.parse(fileObj.content);
               if (Array.isArray(parsed)) remoteItems = parsed;
             }
+          } else if (getRes.status === 404) {
+            gistId = ""; // 삭제된 gist만 새로 생성
           } else {
-            gistId = "";
+            let detail = ""; try { detail = (await getRes.json()).message || ""; } catch (_) {}
+            throw new Error(githubErrMsg(getRes.status, detail, token));
           }
         }
 
-        // Merge local + remote
+        const delSet = new Set(state.settings.deletedIds || []);
         const map = new Map();
         for (const it of [...remoteItems, ...state.library]) {
-          if (!it || !it.id) continue;
+          if (!it || !it.id || delSet.has(it.id)) continue;
           const prev = map.get(it.id);
           if (!prev || (it.updatedAt || 0) >= (prev.updatedAt || 0)) map.set(it.id, it);
         }
@@ -3461,38 +3548,60 @@
           public: false,
           files: { [GIST_FILE]: { content: JSON.stringify(state.library, null, 2) } },
         };
-
         const saveUrl = gistId ? `https://api.github.com/gists/${gistId}` : "https://api.github.com/gists";
         const saveRes = await fetch(saveUrl, {
           method: gistId ? "PATCH" : "POST",
+          cache: "no-store",
           headers,
           body: JSON.stringify(payload),
         });
-        if (!saveRes.ok) throw new Error(`동기화 저장 실패 (${saveRes.status})`);
+        if (!saveRes.ok) {
+          let detail = ""; try { detail = (await saveRes.json()).message || ""; } catch (_) {}
+          throw new Error(githubErrMsg(saveRes.status, detail, token));
+        }
         const savedGist = await saveRes.json();
         state.settings.gistId = savedGist.id;
+        state.settings.deletedIds = [];
+        state.lastSyncMs = Date.now();
         saveSettingsToStorage();
 
-        showToast(`☁ 동기화 완료! (총 ${state.library.length}개 멜로디)`);
+        const nowT = new Date().toTimeString().slice(0, 8);
+        updateCloudBadge("connected", `● @${state.cloudLogin} 연동중 · 마지막 동기화 ${nowT} · 총 ${state.library.length}개`);
+        if (afterToast) showToast(afterToast);
+        else if (!silent) showToast(`☁ 동기화 완료! (총 ${state.library.length}개)`);
       } catch (err) {
-        showToast(`동기화 오류: ${err.message || err}`);
+        updateCloudBadge("error", "인증 오류 — ⚙ 설정에서 GitHub Classic 토큰을 확인해 주세요.");
+        if (!silent) showToast(err.message || "클라우드 동기화 오류");
       } finally {
+        state.syncBusy = false;
         btn.disabled = false;
-        btn.textContent = "☁ 클라우드 동기화";
+        btn.textContent = "☁ 클라우드 동기화 (PC와 연동)";
       }
     }
 
     // =========================================================
     // 10. Navigation, Settings & Modals
     // =========================================================
+    function goHome() {
+      document.querySelectorAll(".modal-bg.open").forEach((m) => m.classList.remove("open"));
+      switchTab("studio");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
     function switchTab(name) {
       const isStudio = name === "studio";
       $("tabStudio").classList.toggle("active", isStudio);
       $("tabLibrary").classList.toggle("active", !isStudio);
       $("viewStudio").classList.toggle("active", isStudio);
       $("viewLibrary").classList.toggle("active", !isStudio);
-      if (isStudio) drawPianoRoll();
-      else renderLibrary();
+      if (isStudio) {
+        drawPianoRoll();
+      } else {
+        renderLibrary();
+        if (state.cloudState === "connected" && Date.now() - state.lastSyncMs > 8000) {
+          runCloudSync(true);
+        }
+      }
     }
 
     function openSettingsModal() {
@@ -3505,18 +3614,38 @@
       document.querySelectorAll("#cleanupSeg .pill").forEach((b) =>
         b.classList.toggle("active", b.dataset.clean === (state.settings.cleanupMode || "clean"))
       );
+      const susOn = state.settings.smartSustain !== false ? "on" : "off";
+      document.querySelectorAll("#sustainSeg .pill").forEach((b) =>
+        b.classList.toggle("active", b.dataset.sus === susOn)
+      );
       $("minSlider").value = String(state.settings.minNoteMs);
       $("minValLbl").textContent = `${state.settings.minNoteMs} ms`;
       $("inputGhToken").value = state.settings.githubToken || "";
+      const tb = $("tokenStatusBox");
+      if (state.cloudState === "connected") {
+        tb.style.color = "#0B8F67";
+        tb.textContent = `● 현재 연동중 (@${state.cloudLogin || "GitHub"})`;
+      } else if (state.cloudState === "error") {
+        tb.style.color = "#F04452";
+        tb.textContent = "✕ 토큰 인증 오류 — Classic 토큰(ghp_..., gist 권한)을 확인해 주세요.";
+      } else {
+        tb.style.color = "var(--muted)";
+        tb.textContent = "● 현재 미연동";
+      }
       $("modalSettings").classList.add("open");
     }
 
     // =========================================================
     // 11. Event Bindings
     // =========================================================
+    $("brandHome").addEventListener("click", goHome);
     $("tabStudio").addEventListener("click", () => switchTab("studio"));
     $("tabLibrary").addEventListener("click", () => switchTab("library"));
     $("btnOpenSettings").addEventListener("click", openSettingsModal);
+    $("cloudBadge").addEventListener("click", () => {
+      if (state.cloudState === "connected") runCloudSync(false);
+      else openSettingsModal();
+    });
 
     document.querySelectorAll("[data-close]").forEach((btn) => {
       btn.addEventListener("click", () => $(btn.dataset.close).classList.remove("open"));
@@ -3556,20 +3685,7 @@
     });
 
     $("btnSaveToLib").addEventListener("click", saveCurrentToLibrary);
-    $("btnCopyCurrentCode").addEventListener("click", () => {
-      if (!state.notes.length) return;
-      copyItemCode({
-        id: state.currentProjectId || makeId(),
-        title: state.currentTitle || `멜로디_${state.detectedKey}`,
-        instrument: state.instrument,
-        octaveShift: state.octaveShift,
-        semitoneShift: state.semitoneShift,
-        detectedKey: state.detectedKey,
-        duration: state.displayDuration,
-        baseNotes: state.baseNotes,
-        generatedNotes: state.generatedNotes,
-      });
-    });
+
     $("btnQuickExport").addEventListener("click", () => {
       if (!state.notes.length) return;
       openExportModal({
@@ -3752,14 +3868,49 @@
       state.settings.minNoteMs = Number($("minSlider").value);
       $("minValLbl").textContent = `${state.settings.minNoteMs} ms`;
     });
-    $("btnSaveSettings").addEventListener("click", () => {
-      const newToken = $("inputGhToken").value.trim();
-      if (newToken !== state.settings.githubToken) state.settings.gistId = "";
+    $("sustainSeg").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-sus]");
+      if (!b) return;
+      state.settings.smartSustain = b.dataset.sus === "on";
+      document.querySelectorAll("#sustainSeg .pill").forEach((x) => x.classList.toggle("active", x === b));
+    });
+    $("btnSaveSettings").addEventListener("click", async () => {
+      const newToken = sanitizeToken($("inputGhToken").value);
+      const prevToken = sanitizeToken(state.settings.githubToken);
+      if (newToken !== prevToken) state.settings.gistId = "";
       state.settings.githubToken = newToken;
       saveSettingsToStorage();
-      $("modalSettings").classList.remove("open");
-      if (state.notes.length) rebuildAndSynth("설정이 저장되어 출력 음량에 반영되었습니다.");
-      showToast("설정이 저장되었습니다.");
+
+      const tb = $("tokenStatusBox");
+      if (!newToken) {
+        state.cloudLogin = "";
+        updateCloudBadge("disconnected", "⚙ 설정에서 GitHub 토큰을 넣으면 PC와 자동 연동됩니다.");
+        $("modalSettings").classList.remove("open");
+        if (state.notes.length) rebuildAndSynth("설정이 저장되었습니다.");
+        showToast("설정이 저장되었습니다.");
+        return;
+      }
+
+      const btn = $("btnSaveSettings");
+      btn.disabled = true;
+      tb.style.color = "#B45309";
+      tb.textContent = "● GitHub 토큰 연동 확인 중...";
+      const res = await verifyGithubToken(newToken);
+      btn.disabled = false;
+
+      if (res.ok) {
+        state.cloudLogin = res.login || "";
+        tb.style.color = "#0B8F67";
+        tb.textContent = res.message;
+        updateCloudBadge("connected", `● @${state.cloudLogin} 연동중 — 저장하면 PC로 자동 동기화됩니다.`);
+        $("modalSettings").classList.remove("open");
+        if (state.notes.length) rebuildAndSynth("설정이 저장되었습니다.");
+        runCloudSync(true, `● @${state.cloudLogin} 연동 & 클라우드 동기화 완료!`);
+      } else {
+        updateCloudBadge("error", "인증 오류 — ⚙ 설정에서 토큰을 확인해 주세요.");
+        tb.style.color = "#F04452";
+        tb.textContent = `✕ ${res.message}`;
+      }
     });
     $("btnReanalyze").addEventListener("click", () => {
       saveSettingsToStorage();
@@ -3791,58 +3942,14 @@
       $("modalExport").classList.remove("open");
       showToast("MIDI 저장을 시작했습니다!");
     });
-    $("expCopyCode").addEventListener("click", () => {
-      if (!state.exportTarget) return;
-      copyItemCode(state.exportTarget);
-      $("modalExport").classList.remove("open");
-    });
-    $("expHumFile").addEventListener("click", () => {
-      if (!state.exportTarget) return;
-      const safe = (state.exportTarget.title || "melody").replace(/[\\/:*?"<>|]/g, "_");
-      const blob = new Blob([JSON.stringify(state.exportTarget, null, 2)], { type: "application/json" });
-      triggerDownload(blob, `${safe}.hum`);
-      $("modalExport").classList.remove("open");
-      showToast(".hum 프로젝트 파일을 저장했습니다.");
-    });
-
-    // Import Modal & Cloud Sync
-    $("btnOpenImport").addEventListener("click", () => {
-      $("importCodeBox").value = "";
-      $("modalImport").classList.add("open");
-    });
-    $("btnConfirmImportCode").addEventListener("click", () => {
-      try {
-        const items = decodeShareCodeOrJson($("importCodeBox").value);
-        const cnt = mergeImportedItems(items);
-        $("modalImport").classList.remove("open");
-        showToast(`보관함에 ${cnt || items.length}개 멜로디를 가져왔어요!`);
-      } catch (err) {
-        showToast(err.message || "코드를 해석하지 못했습니다.");
-      }
-    });
-    $("btnPickHumFile").addEventListener("click", () => $("humFileInput").click());
-    $("humFileInput").addEventListener("change", async (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      try {
-        const txt = await f.text();
-        const items = decodeShareCodeOrJson(txt);
-        const cnt = mergeImportedItems(items);
-        $("modalImport").classList.remove("open");
-        showToast(`파일에서 ${cnt || items.length}개 멜로디를 가져왔어요!`);
-      } catch (err) {
-        showToast(err.message || "파일을 읽지 못했습니다.");
-      } finally {
-        $("humFileInput").value = "";
-      }
-    });
-    $("btnCloudSync").addEventListener("click", runCloudSync);
+    $("btnCloudSync").addEventListener("click", () => runCloudSync(false));
 
     // Init
     loadPersisted();
     renderLibrary();
     updateUIControls();
     drawPianoRoll();
+    checkCloudOnStartup();
     window.addEventListener("resize", () => drawPianoRoll());
 
     if ("serviceWorker" in navigator && window.isSecureContext) {
