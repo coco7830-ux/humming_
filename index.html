@@ -884,7 +884,7 @@
     <div class="topbar-inner">
       <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="메인 화면으로 이동">
         <img src="./icon-192.png" alt="Hum Studio" />
-        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.8</span>
+        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.9</span>
       </div>
 
       <nav class="nav-tabs" aria-label="화면 전환">
@@ -1132,9 +1132,9 @@
         <span class="field-label">고급 음정 인식 보정</span>
         <div class="slider-line">
           <span>짧은 튐 제거 (잡음 음표 무시)</span>
-          <strong id="minValLbl">42 ms</strong>
+          <strong id="minValLbl">45 ms</strong>
         </div>
-        <input type="range" id="minSlider" min="25" max="160" step="5" value="42" />
+        <input type="range" id="minSlider" min="25" max="160" step="5" value="45" />
         <button class="btn btn-soft-purple" id="btnReanalyze" type="button" disabled>
           현재 녹음에 이 설정 적용해서 다시 분석
         </button>
@@ -1244,7 +1244,7 @@
       settings: {
         sensitivity: "sensitive",
         volumeBoost: "loud",
-        minNoteMs: 42,
+        minNoteMs: 45,
         v58Migrated: true,
         cleanupMode: "clean",
         githubToken: "",
@@ -1516,27 +1516,44 @@
       const lp = makeBiquad("lowpass", Math.min(1800.0, sr * 0.45), sr);
       const filtered = applyFiltFilt(applyFiltFilt(clean, hp), lp);
 
-      // 고해상도 스타카토 대응 프레이밍: 46ms(1024) 창 / 23ms(512) 반창 / 5.8ms(128) 스텝
+      // 이중 대역 모음 개방도(밝기) 신호: "미-미-미", "나-나-나", "라-라-라" 같은 유성 자음 경계 분리용
+      const loHp = makeBiquad("highpass", Math.min(80.0, sr * 0.05), sr);
+      const loLp = makeBiquad("lowpass", Math.min(430.0, sr * 0.40), sr);
+      const sigLo = applyFiltFilt(applyFiltFilt(clean, loHp), loLp);
+
+      const hiHp = makeBiquad("highpass", Math.min(520.0, sr * 0.10), sr);
+      const hiLp = makeBiquad("lowpass", Math.min(3200.0, sr * 0.45), sr);
+      const sigHi = applyFiltFilt(applyFiltFilt(clean, hiHp), hiLp);
+
       const frameLen = 1024, hopLen = 128, halfLen = 512, fftSize = 2048;
       const numFrames = Math.max(0, Math.floor((filtered.length - frameLen) / hopLen) + 1);
       if (numFrames === 0) return [];
 
       const rms = new Float64Array(numFrames);
       const fastRms = new Float64Array(numFrames);
+      const loRms = new Float64Array(numFrames);
+      const hiRms = new Float64Array(numFrames);
       const fastLen = 320, fastOff = (halfLen - fastLen) >> 1;
       const nonZeroRms = [], nonZeroFast = [];
 
       for (let i = 0; i < numFrames; i++) {
         const s = i * hopLen;
-        let sumSq = 0, fSumSq = 0;
+        let sumSq = 0, fSumSq = 0, lSumSq = 0, hSumSq = 0;
         for (let j = 0; j < halfLen; j++) {
           const v = filtered[s + j], v2 = v * v;
           sumSq += v2;
-          if (j >= fastOff && j < fastOff + fastLen) fSumSq += v2;
+          if (j >= fastOff && j < fastOff + fastLen) {
+            fSumSq += v2;
+            const lv = sigLo[s + j], hv = sigHi[s + j];
+            lSumSq += lv * lv;
+            hSumSq += hv * hv;
+          }
         }
         const r = Math.sqrt(sumSq / halfLen + 1e-12);
         const frVal = Math.sqrt(fSumSq / fastLen + 1e-12);
         rms[i] = r; fastRms[i] = frVal;
+        loRms[i] = Math.sqrt(lSumSq / fastLen + 1e-12);
+        hiRms[i] = Math.sqrt(hSumSq / fastLen + 1e-12);
         if (r > 1e-6) nonZeroRms.push(r);
         if (frVal > 1e-6) nonZeroFast.push(frVal);
       }
@@ -1549,12 +1566,21 @@
 
       const rmsDb = new Float64Array(numFrames);
       const fastDb = new Float64Array(numFrames);
+      const rawBright = new Float64Array(numFrames);
       for (let i = 0; i < numFrames; i++) {
         rmsDb[i] = 20.0 * Math.log10(Math.max(rms[i], 1e-10) / refRms);
         fastDb[i] = 20.0 * Math.log10(Math.max(fastRms[i], 1e-10) / fastRef);
+        rawBright[i] = 20.0 * Math.log10(Math.max(hiRms[i], 1e-6) / Math.max(loRms[i], 1e-6));
       }
 
-      // 전 음역: 75 Hz (D2) ~ 1200 Hz (D6)
+      const brightDb = new Float64Array(numFrames);
+      for (let i = 0; i < numFrames; i++) {
+        const b0 = rawBright[Math.max(0, i - 1)];
+        const b1 = rawBright[i];
+        const b2 = rawBright[Math.min(numFrames - 1, i + 1)];
+        brightDb[i] = 0.25 * b0 + 0.5 * b1 + 0.25 * b2;
+      }
+
       const tauMin = Math.max(2, Math.floor(sr / 1200.0));
       const tauMax = Math.min(halfLen - 2, Math.floor(sr / 75.0));
 
@@ -1702,7 +1728,7 @@
         }
       }
 
-      // 3단계: 에너지 감응형 짧은 끊김 연결 (자음·스타카토 골짜기는 절대 메우지 않음!)
+      // 3단계: 에너지 감응형 짧은 끊김 연결 (자음·스타카토 골짜기는 유지)
       for (let i = 1; i < numFrames - 2; i++) {
         if (Number.isNaN(midiF[i]) && !Number.isNaN(midiF[i - 1])) {
           for (const gap of [1, 2]) {
@@ -1723,24 +1749,45 @@
         }
       }
 
-      // 3프레임(17ms) 미디언 필터
+      // 5프레임(29ms) 미디언 필터: 잔떨림 완화 + 빠른 스타카토 유지
       const smoothed = new Float64Array(numFrames);
       smoothed.fill(NaN);
       for (let i = 0; i < numFrames; i++) {
         if (Number.isNaN(midiF[i])) continue;
         const wv = [];
-        for (let j = Math.max(0, i - 1); j <= Math.min(numFrames - 1, i + 1); j++) {
+        for (let j = Math.max(0, i - 2); j <= Math.min(numFrames - 1, i + 2); j++) {
           if (!Number.isNaN(midiF[j])) wv.push(midiF[j]);
         }
         if (wv.length >= 2) smoothed[i] = medianOf(wv);
       }
 
-      // 4단계: 상태 머신 기반 정밀 음표 분할 (같은 음 스타카토 "닷-닷-닷" 완벽 분리)
+      // 4단계: 이중 단서 로컬 피크 음표 분할 (전대역 RMS + 모음 밝기 hi-lo)
       const hopSec = hopLen / sr;
       const minFrames = Math.max(3, Math.round((minNoteMs / 1000.0) / hopSec));
+      const minNasalFrames = Math.max(minFrames, Math.round(0.110 / hopSec));
+      const localWin = 13;
+
       let notes = [];
       let curStart = -1, curMidi = 0;
-      let notePeakDb = -999, dipArmed = false, dipMinDb = 999, dipIdx = -1;
+      let dipArmed = false, dipMinDb = 999, dipIdx = -1;
+      let brArmed = false, brMinDb = 999, brIdx = -1;
+
+      function pitchConfirmedChange(i, refMidi, thresh) {
+        const d = Math.abs(smoothed[i] - refMidi);
+        if (d >= 1.25) return true;
+        if (d >= thresh && i + 1 < numFrames && !Number.isNaN(smoothed[i + 1]) && Math.abs(smoothed[i + 1] - refMidi) >= thresh * 0.90) {
+          return true;
+        }
+        return false;
+      }
+
+      function lookaheadStaysOnPitch(i, refMidi, spanFrames = 10) {
+        const end = Math.min(numFrames, i + spanFrames);
+        const vals = [];
+        for (let k = i; k < end; k++) if (!Number.isNaN(smoothed[k])) vals.push(smoothed[k]);
+        if (vals.length < 3) return false;
+        return Math.abs(medianOf(vals) - refMidi) < 0.70;
+      }
 
       function flushNote(a, b) {
         if (b - a < minFrames) return;
@@ -1754,48 +1801,100 @@
         const baseMidi = clamp(Math.round(medianOf(segM)), 30, 96);
         const avgDb = dbSum / (b - a);
         const vel = clamp(0.66 + 0.30 * ((avgDb + 26.0) / 26.0), 0.60, 0.96);
-        notes.push({ start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, source: "orig" });
+        const q = Math.max(1, Math.floor(segM.length / 4));
+        const pDrift = medianOf(segM.slice(segM.length - q)) - medianOf(segM.slice(0, q));
+        notes.push({ start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, source: "orig", _drift: pDrift });
       }
+
+      const pitchTh = cleanupMode === "clean" ? 0.72 : 0.65;
 
       for (let i = 0; i < numFrames; i++) {
         const val = smoothed[i];
         const fdb = fastDb[i];
+        const bdb = brightDb[i];
         if (Number.isNaN(val)) {
-          if (curStart !== -1) { flushNote(curStart, i); curStart = -1; dipArmed = false; }
+          if (curStart !== -1) { flushNote(curStart, i); curStart = -1; dipArmed = false; brArmed = false; }
           continue;
         }
         if (curStart === -1) {
           curStart = i; curMidi = Math.round(val);
-          notePeakDb = fdb; dipArmed = false; dipMinDb = fdb; dipIdx = i;
+          dipArmed = false; dipMinDb = fdb; dipIdx = i;
+          brArmed = false; brMinDb = bdb; brIdx = i;
         } else {
           if (i - curStart <= 4 && Math.abs(val - curMidi) <= 0.85) {
             const initVals = [];
             for (let k = curStart; k <= i; k++) if (!Number.isNaN(smoothed[k])) initVals.push(smoothed[k]);
             if (initVals.length) curMidi = Math.round(medianOf(initVals));
           }
-          const pitchChanged = Math.abs(val - curMidi) >= 0.65;
+          const pChg = pitchConfirmedChange(i, curMidi, pitchTh);
+          const locStart = Math.max(curStart, i - localWin);
 
-          let reattack = false, splitAt = i;
+          // 단서 A: 전대역 에너지 로컬 골짜기·반등 ("다-라-닷-닷")
+          let reattackAmp = false, splitAmp = i;
+          let locFPeak = -999;
+          for (let k = locStart; k <= i; k++) if (fastDb[k] > locFPeak) locFPeak = fastDb[k];
           if (!dipArmed) {
-            if (fdb > notePeakDb) notePeakDb = fdb;
-            if (i - curStart >= Math.max(3, minFrames - 2) && notePeakDb - fdb >= 5.2) {
+            if (i - curStart >= Math.max(3, minFrames - 2) && locFPeak - fdb >= 5.6) {
               dipArmed = true; dipMinDb = fdb; dipIdx = i;
             }
           } else {
             if (fdb < dipMinDb) { dipMinDb = fdb; dipIdx = i; }
-            else if (fdb - dipMinDb >= 4.2 && dipIdx - curStart >= minFrames) {
-              reattack = true; splitAt = dipIdx;
+            else if (fdb - dipMinDb >= 4.8 && dipIdx - curStart >= minFrames && i - dipIdx <= 18) {
+              if (lookaheadStaysOnPitch(i, curMidi, 8)) {
+                reattackAmp = true; splitAmp = dipIdx;
+              } else {
+                dipArmed = false;
+              }
+            } else if (i - dipIdx > 20) {
+              dipArmed = false;
             }
           }
 
-          if (pitchChanged) {
+          // 단서 B: 모음 밝기(hi-lo) 로컬 골짜기·반등 ("미-미-미", "나-나-나", "라-라-라")
+          let reattackNasal = false, splitNasal = i;
+          if (curMidi <= 67 && !pChg && fdb > -14.0) {
+            let locBPeak = -999;
+            for (let k = locStart; k <= i; k++) if (brightDb[k] > locBPeak) locBPeak = brightDb[k];
+            if (!brArmed) {
+              if (i - curStart >= minNasalFrames && locBPeak - bdb >= 7.8) {
+                brArmed = true; brMinDb = bdb; brIdx = i;
+              }
+            } else {
+              if (bdb < brMinDb) { brMinDb = bdb; brIdx = i; }
+              else {
+                const reb = bdb - brMinDb;
+                let peakBeforeDip = -999;
+                for (let k = Math.max(curStart, brIdx - localWin); k <= brIdx; k++) {
+                  if (brightDb[k] > peakBeforeDip) peakBeforeDip = brightDb[k];
+                }
+                const dropDepth = peakBeforeDip - brMinDb;
+                if (brIdx - curStart >= minNasalFrames && i - brIdx <= 16 && (reb >= 6.0 || (dropDepth >= 8.0 && reb >= 3.8))) {
+                  if (lookaheadStaysOnPitch(i, curMidi, 10)) {
+                    reattackNasal = true; splitNasal = brIdx;
+                  } else {
+                    brArmed = false;
+                  }
+                } else if (i - brIdx > 18) {
+                  brArmed = false;
+                }
+              }
+            }
+          } else if (fdb <= -14.0) {
+            brArmed = false;
+          }
+
+          if (pChg) {
             flushNote(curStart, i);
             curStart = i; curMidi = Math.round(val);
-            notePeakDb = fdb; dipArmed = false; dipMinDb = fdb; dipIdx = i;
-          } else if (reattack) {
-            flushNote(curStart, splitAt);
+            dipArmed = false; brArmed = false;
+          } else if (reattackAmp) {
+            flushNote(curStart, splitAmp);
             curStart = i; curMidi = Math.round(val);
-            notePeakDb = fdb; dipArmed = false; dipMinDb = fdb; dipIdx = i;
+            dipArmed = false; brArmed = false;
+          } else if (reattackNasal) {
+            flushNote(curStart, splitNasal);
+            curStart = i; curMidi = Math.round(val);
+            dipArmed = false; brArmed = false;
           }
         }
       }
@@ -1815,11 +1914,13 @@
         }
       }
 
-      // 정밀 보컬 정리: 같은 음 스타카토(0반음)는 절대 합치지 않고 정확히 ±1반음 비브라토와 3연속 계단음만 정리
+      // 5단계: 균형 잡힌 보컬 정리
       if (cleanupMode !== "off" && notes.length >= 2) {
-        const maxVibMs = cleanupMode === "clean" ? 110.0 : 75.0;
-        const maxStairMs = cleanupMode === "clean" ? 120.0 : 85.0;
+        const maxVibMs = cleanupMode === "clean" ? 115.0 : 80.0;
+        const maxStairMs = cleanupMode === "clean" ? 125.0 : 90.0;
+        const maxGlideMs = cleanupMode === "clean" ? 120.0 : 85.0;
 
+        // A) 비브라토 샌드위치 합치기 (정확히 ±1반음일 때만; 같은 음 "미-미-미"는 보존)
         for (let pass = 0; pass < 3; pass++) {
           let changed = false;
           const out = [];
@@ -1830,8 +1931,8 @@
               notes[idx].midi === notes[idx + 2].midi &&
               Math.abs(notes[idx + 1].midi - notes[idx].midi) === 1 &&
               (notes[idx + 1].end - notes[idx + 1].start) * 1000.0 <= maxVibMs &&
-              notes[idx + 1].start - notes[idx].end <= 0.045 &&
-              notes[idx + 2].start - notes[idx + 1].end <= 0.045
+              notes[idx + 1].start - notes[idx].end <= 0.050 &&
+              notes[idx + 2].start - notes[idx + 1].end <= 0.050
             ) {
               out.push({ ...notes[idx], end: notes[idx + 2].end, vel: Math.max(notes[idx].vel, notes[idx + 2].vel) });
               idx += 3; changed = true;
@@ -1843,6 +1944,7 @@
           if (!changed) break;
         }
 
+        // B) 3연속 이상 반음 계단음("하~아↘") 제거
         const keepB = new Array(notes.length).fill(true);
         let i = 0;
         while (i < notes.length) {
@@ -1852,7 +1954,7 @@
               const nd = (notes[j + 1].end - notes[j + 1].start) * 1000.0;
               const gap = notes[j + 1].start - notes[j].end;
               const dm = notes[j + 1].midi - notes[j].midi;
-              if (nd <= maxStairMs && gap <= 0.035 && Math.abs(dm) === 1 && (dir === 0 || dm === dir)) {
+              if (nd <= maxStairMs && gap <= 0.040 && Math.abs(dm) === 1 && (dir === 0 || dm === dir)) {
                 dir = dm; j++;
               } else break;
             }
@@ -1865,22 +1967,59 @@
         }
         notes = notes.filter((_, k) => keepB[k]);
 
+        // C) 스마트 유령 글라이드 제거 (미→[미♭]→레→[레♭]→도 처럼 미끄러지는 중간음 제거)
         if (notes.length >= 3) {
-          const cleaned = [];
-          for (let idx = 0; idx < notes.length; idx++) {
-            const n = notes[idx];
-            if ((n.end - n.start) * 1000.0 < 48.0 && idx > 0 && idx < notes.length - 1) {
-              const pN = notes[idx - 1], xN = notes[idx + 1];
-              if (n.start - pN.end <= 0.015 && xN.start - n.end <= 0.015) {
-                if ((pN.midi < n.midi && n.midi < xN.midi) || (xN.midi < n.midi && n.midi < pN.midi)) continue;
+          for (let pass = 0; pass < 2; pass++) {
+            const cleaned = [notes[0]];
+            let removedAny = false;
+            for (let idx = 1; idx < notes.length - 1; idx++) {
+              const pN = cleaned[cleaned.length - 1], n = notes[idx], xN = notes[idx + 1];
+              const durMs = (n.end - n.start) * 1000.0;
+              const gapP = n.start - pN.end;
+              const gapX = xN.start - n.end;
+              const between = (pN.midi < n.midi && n.midi < xN.midi) || (xN.midi < n.midi && n.midi < pN.midi);
+              if (between && Math.abs(xN.midi - pN.midi) <= 4 && durMs <= maxGlideMs && gapP <= 0.075 && gapX <= 0.075) {
+                const dirPX = xN.midi > pN.midi ? 1.0 : -1.0;
+                const sameDirDrift = n._drift * dirPX;
+                const isSloping = sameDirDrift >= 0.36 || (durMs < 58.0 && (gapP <= 0.020 || gapX <= 0.020));
+                if (isSloping && !(durMs >= 60.0 && sameDirDrift < 0.25 && gapP >= 0.025 && gapX >= 0.025)) {
+                  removedAny = true; continue;
+                }
               }
+              cleaned.push(n);
             }
-            cleaned.push(n);
+            cleaned.push(notes[notes.length - 1]);
+            notes = cleaned;
+            if (!removedAny || notes.length < 3) break;
           }
-          notes = cleaned;
+        }
+
+        // D) 전환 직전 같은 음 꼬리 조각 병합 (예: 미(260ms) -> 미(52ms, 레로 미끄러짐) -> 레)
+        if (notes.length >= 3) {
+          const mergedOut = [notes[0]];
+          for (let idx = 1; idx < notes.length; idx++) {
+            const pN = mergedOut[mergedOut.length - 1], n = notes[idx];
+            const durMs = (n.end - n.start) * 1000.0;
+            const gapP = n.start - pN.end;
+            if (
+              idx + 1 < notes.length &&
+              pN.midi === n.midi &&
+              notes[idx + 1].midi !== n.midi &&
+              durMs <= 75.0 &&
+              gapP <= 0.045 &&
+              notes[idx + 1].start - n.end <= 0.060
+            ) {
+              const dirNext = notes[idx + 1].midi > n.midi ? 1.0 : -1.0;
+              const isTailStub = (pN.end - pN.start) >= 0.160 && gapP <= 0.025 && durMs <= 62.0;
+              if (isTailStub || n._drift * dirNext >= 0.25) { pN.end = n.end; continue; }
+            }
+            mergedOut.push(n);
+          }
+          notes = mergedOut;
         }
       }
 
+      for (const n of notes) delete n._drift;
       if (notes.length && notes[0].start > 0.35) {
         const shift = notes[0].start - 0.15;
         for (const n of notes) { n.start -= shift; n.end -= shift; }
