@@ -884,7 +884,7 @@
     <div class="topbar-inner">
       <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="메인 화면으로 이동">
         <img src="./icon-192.png" alt="Hum Studio" />
-        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.4</span>
+        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.5</span>
       </div>
 
       <nav class="nav-tabs" aria-label="화면 전환">
@@ -1129,15 +1129,6 @@
       </div>
 
       <div class="field-group">
-        <span class="field-label">자동 음 연결 (짧게 흥얼거려도 긴 음으로 연결)</span>
-        <div class="seg3" id="sustainSeg" style="grid-template-columns:1fr 1fr;">
-          <button class="pill active" data-sus="on" type="button">켜기 (추천)</button>
-          <button class="pill" data-sus="off" type="button">끄기 (원음 길이)</button>
-        </div>
-        <span class="field-help">짧게 흥얼거려도 다음 음 직전까지 자연스럽게 이어지고, 끝음도 부드럽게 울립니다.</span>
-      </div>
-
-      <div class="field-group">
         <span class="field-label">고급 음정 인식 보정</span>
         <div class="slider-line">
           <span>짧은 튐 제거 (잡음 음표 무시)</span>
@@ -1255,7 +1246,6 @@
         volumeBoost: "loud",
         minNoteMs: 70,
         cleanupMode: "clean",
-        smartSustain: true,
         githubToken: "",
         gistId: "",
         deletedIds: [],
@@ -1488,32 +1478,7 @@
     // =========================================================
     // 2. Smart Mic Pitch Extraction (Sensitive to Soft Hum, Rejects Faint Breath)
     // =========================================================
-    function applySmartSustain(notes) {
-      if (!notes || !notes.length) return notes;
-      const out = notes.slice().sort((a, b) => a.start - b.start).map((n) => ({ ...n }));
-      for (let i = 0; i < out.length; i++) {
-        if (i + 1 < out.length) {
-          const gap = out[i + 1].start - out[i].end;
-          if (gap > 0.025) {
-            if (gap <= 0.58) out[i].end = out[i + 1].start - 0.025;
-            else if (gap <= 1.35) {
-              const extra = Math.min(gap - 0.14, 0.65);
-              if (extra > 0) out[i].end += extra;
-            } else {
-              out[i].end += 0.40;
-            }
-          }
-        } else {
-          out[i].end += 0.42;
-        }
-        if (i + 1 < out.length && out[i].end > out[i + 1].start - 0.02) {
-          out[i].end = Math.max(out[i].start + 0.06, out[i + 1].start - 0.02);
-        }
-      }
-      return out;
-    }
-
-    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs, cleanupMode = "clean", smartSustain = true) {
+    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs, cleanupMode = "clean") {
       const trim = Math.min(Math.floor(sr * 0.03), Math.floor(audio.length / 14));
       if (!audio || audio.length - 2 * trim < Math.floor(sr * 0.20)) return [];
 
@@ -1784,8 +1749,8 @@
           if (i - curStart >= minFrames && i >= 4) {
             let prevPeak = -999;
             for (let k = Math.max(curStart, i - 6); k < i - 1; k++) if (shortDb[k] > prevPeak) prevPeak = shortDb[k];
-            if (prevPeak - shortDb[i - 2] >= 7.5 && shortDb[i - 2] <= shortDb[i - 3]) dipArmed = true;
-            if (dipArmed && shortDb[i] - shortDb[i - 2] >= 6.0) reattack = true;
+            if (prevPeak - shortDb[i - 2] >= 8.5 && shortDb[i - 2] <= shortDb[i - 3]) dipArmed = true;
+            if (dipArmed && shortDb[i] - shortDb[i - 2] >= 6.8) reattack = true;
           }
           if (pitchChanged || reattack) {
             flushNote(curStart, i);
@@ -1898,7 +1863,6 @@
       }
 
       for (const n of notes) delete n.avgDb;
-      if (smartSustain && notes.length) notes = applySmartSustain(notes);
       if (notes.length && notes[0].start > 0.35) {
         const shift = notes[0].start - 0.15;
         for (const n of notes) { n.start -= shift; n.end -= shift; }
@@ -2286,7 +2250,7 @@
     }
 
     function synthPianoNote(freq, dur, vel, sr) {
-      const n = Math.floor((dur + 0.58) * sr);
+      const n = Math.floor((dur + 0.46) * sr);
       const sig = new Float64Array(n);
       const harms = [[1.0, 1.0, 1.2], [2.0, 0.48, 1.95], [3.0, 0.25, 2.85], [4.0, 0.14, 4.0], [5.0, 0.075, 5.4], [6.0, 0.04, 7.0]];
       const pDec = Math.max(0.68, Math.pow(freq / 261.63, 0.50)), invSr = 1.0 / sr;
@@ -2299,12 +2263,12 @@
       if (hLen > 4) { const rng = seededRand(Math.floor(freq * 100)); for (let i = 0; i < hLen; i++) sig[i] += 0.045 * rng() * Math.exp((-8.0 * i) / hLen); }
       const att = Math.min(n, Math.floor(0.005 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.72, sr, 10);
     }
 
     function synthEpNote(freq, dur, vel, sr) {
-      const n = Math.floor((dur + 0.50) * sr), sig = new Float64Array(n), invSr = 1.0 / sr;
+      const n = Math.floor((dur + 0.38) * sr), sig = new Float64Array(n), invSr = 1.0 / sr;
       const w1 = 2.0 * Math.PI * freq, w2 = w1 * 2, w3 = w1 * 3, w7 = w1 * 7, wT = 2.0 * Math.PI * 4.4;
       const u3 = freq * 3 < sr * 0.45, u7 = freq * 7 < sr * 0.45;
       for (let i = 0; i < n; i++) {
@@ -2316,12 +2280,12 @@
       }
       const att = Math.min(n, Math.floor(0.006 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.8 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.6 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.70, sr, 10);
     }
 
     function synthGuitarNote(freq, dur, vel, sr) {
-      const n = Math.floor((dur + 0.58) * sr);
+      const n = Math.floor((dur + 0.46) * sr);
       let sig = new Float64Array(n);
       const invSr = 1.0 / sr, beta = 0.14, pf = Math.max(0.65, Math.pow(freq / 220.0, 0.42)), iB = 0.000042;
       for (let k = 1; k <= 10; k++) {
@@ -2346,7 +2310,7 @@
       sig = applyBiquad(sig, makeBiquad("lowpass", 3300.0, sr));
       const att = Math.min(n, Math.floor(0.004 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.72, sr, 12);
     }
 
@@ -2373,7 +2337,7 @@
       const att = Math.min(n, Math.floor(Math.min(0.072, Math.max(0.022, dur * 0.28)) * sr));
       const relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.pow(Math.sin((Math.PI * 0.5 * i) / att), 1.3);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.66, sr, 15);
     }
 
@@ -2422,7 +2386,7 @@
       }
       const att = Math.min(n, Math.floor(0.008 * sr)), relStart = Math.min(n, Math.floor(dur * sr));
       for (let i = 0; i < att; i++) sig[i] *= Math.sin((Math.PI * 0.5 * i) / att);
-      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-3.9 * i) / rl); }
+      if (relStart < n) { const rl = n - relStart; for (let i = 0; i < rl; i++) sig[relStart + i] *= Math.exp((-4.9 * i) / rl); }
       return normalizeAndFade(sig, vel, 0.68, sr, 12);
     }
 
@@ -2730,7 +2694,7 @@
       setTimeout(() => {
         try {
           const extracted = extractMelodyNotes(
-            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs, state.settings.cleanupMode || "clean", state.settings.smartSustain !== false
+            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs, state.settings.cleanupMode || "clean"
           );
           state.currentProjectId = null;
           state.currentTitle = "";
@@ -3614,10 +3578,6 @@
       document.querySelectorAll("#cleanupSeg .pill").forEach((b) =>
         b.classList.toggle("active", b.dataset.clean === (state.settings.cleanupMode || "clean"))
       );
-      const susOn = state.settings.smartSustain !== false ? "on" : "off";
-      document.querySelectorAll("#sustainSeg .pill").forEach((b) =>
-        b.classList.toggle("active", b.dataset.sus === susOn)
-      );
       $("minSlider").value = String(state.settings.minNoteMs);
       $("minValLbl").textContent = `${state.settings.minNoteMs} ms`;
       $("inputGhToken").value = state.settings.githubToken || "";
@@ -3867,12 +3827,6 @@
     $("minSlider").addEventListener("input", () => {
       state.settings.minNoteMs = Number($("minSlider").value);
       $("minValLbl").textContent = `${state.settings.minNoteMs} ms`;
-    });
-    $("sustainSeg").addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-sus]");
-      if (!b) return;
-      state.settings.smartSustain = b.dataset.sus === "on";
-      document.querySelectorAll("#sustainSeg .pill").forEach((x) => x.classList.toggle("active", x === b));
     });
     $("btnSaveSettings").addEventListener("click", async () => {
       const newToken = sanitizeToken($("inputGhToken").value);
