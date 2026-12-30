@@ -884,7 +884,7 @@
     <div class="topbar-inner">
       <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="메인 화면으로 이동">
         <img src="./icon-192.png" alt="Hum Studio" />
-        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.5</span>
+        <span class="brand-name">Hum Studio</span><span style="font-size:10px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 5px;border-radius:99px;">v5.6</span>
       </div>
 
       <nav class="nav-tabs" aria-label="화면 전환">
@@ -1132,9 +1132,9 @@
         <span class="field-label">고급 음정 인식 보정</span>
         <div class="slider-line">
           <span>짧은 튐 제거 (잡음 음표 무시)</span>
-          <strong id="minValLbl">70 ms</strong>
+          <strong id="minValLbl">65 ms</strong>
         </div>
-        <input type="range" id="minSlider" min="35" max="180" step="5" value="70" />
+        <input type="range" id="minSlider" min="35" max="180" step="5" value="65" />
         <button class="btn btn-soft-purple" id="btnReanalyze" type="button" disabled>
           현재 녹음에 이 설정 적용해서 다시 분석
         </button>
@@ -1244,7 +1244,7 @@
       settings: {
         sensitivity: "sensitive",
         volumeBoost: "loud",
-        minNoteMs: 70,
+        minNoteMs: 65,
         cleanupMode: "clean",
         githubToken: "",
         gistId: "",
@@ -1331,11 +1331,12 @@
     }
 
     function ensureAudioCtx() {
-      if (!state.audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!state.audioCtx || state.audioCtx.state === "closed" || state.audioCtx.state === "interrupted") {
+        try { if (state.audioCtx && state.audioCtx.state !== "closed") state.audioCtx.close(); } catch (_) {}
         state.audioCtx = new AC();
       }
-      if (state.audioCtx.state === "suspended") {
+      if (state.audioCtx.state !== "running") {
         state.audioCtx.resume().catch(() => {});
       }
       return state.audioCtx;
@@ -1615,32 +1616,25 @@
           }
         }
 
+        // 안전한 서브하모닉 교정 (폰 마이크 저음 감쇠로 인한 +1옥타브 오인식 원천 차단)
         if (tau !== -1) {
-          srRe.fill(0); srIm.fill(0);
-          for (let j = 0; j < frameLen; j++) srRe[j] = clean[s + j] * hannWin[j];
-          fftRadix2(srRe, srIm, false);
-          for (let b = 0; b < magSq.length; b++) magSq[b] = srRe[b] * srRe[b] + srIm[b] * srIm[b];
-
-          for (let pass = 0; pass < 2; pass++) {
-            const fCand = sr / tau;
-            const halfEst = Math.round(tau / 2.0);
-            if (halfEst >= tauMin + 1) {
-              const lo = Math.max(tauMin, Math.round(halfEst * 0.92));
-              const hi = Math.min(tauMax, Math.round(halfEst * 1.08));
-              let subT = lo, subV = cmndf[lo];
-              for (let t = lo + 1; t <= hi; t++) if (cmndf[t] < subV) { subV = cmndf[t]; subT = t; }
-              const isVal = subT > tauMin && subT < tauMax && cmndf[subT] <= cmndf[subT - 1] && cmndf[subT] <= cmndf[subT + 1];
-              if (isVal && subV < 0.52) {
-                const e1f = peakEnergyAt(fCand), e2f = peakEnergyAt(2 * fCand);
-                const e3f = peakEnergyAt(3 * fCand), e4f = peakEnergyAt(4 * fCand);
-                const e5f = peakEnergyAt(5 * fCand), e6f = peakEnergyAt(6 * fCand);
-                const eOdd = e1f + e3f + e5f, eEven = e2f + e4f + e6f;
-                if (eOdd / (eOdd + eEven + 1e-12) < 0.20 && e3f < e2f * 0.14) {
-                  tau = subT; continue;
-                }
-              }
+          const halfEst = Math.round(tau / 2.0);
+          if (halfEst >= tauMin + 1) {
+            const lo = Math.max(tauMin, Math.round(halfEst * 0.92));
+            const hi = Math.min(tauMax, Math.round(halfEst * 1.08));
+            let subT = lo, subV = cmndf[lo];
+            for (let t = lo + 1; t <= hi; t++) if (cmndf[t] < subV) { subV = cmndf[t]; subT = t; }
+            const isVal = subT > tauMin && subT < tauMax && cmndf[subT] <= cmndf[subT - 1] && cmndf[subT] <= cmndf[subT + 1];
+            if (isVal && subV < 0.26) {
+              srRe.fill(0); srIm.fill(0);
+              for (let j = 0; j < frameLen; j++) srRe[j] = filtered[s + j] * hannWin[j];
+              fftRadix2(srRe, srIm, false);
+              for (let b = 0; b < magSq.length; b++) magSq[b] = srRe[b] * srRe[b] + srIm[b] * srIm[b];
+              const fCand = sr / tau;
+              const eOdd = peakEnergyAt(fCand) + peakEnergyAt(3 * fCand) + peakEnergyAt(5 * fCand);
+              const eEven = peakEnergyAt(2 * fCand) + peakEnergyAt(4 * fCand) + peakEnergyAt(6 * fCand);
+              if (eOdd / (eOdd + eEven + 1e-12) < 0.10) tau = subT;
             }
-            break;
           }
         }
 
@@ -1675,48 +1669,25 @@
         }
       }
 
-      const medRad = cleanupMode === "clean" ? 2 : 1;
+      // 3프레임 미디언 필터 (원음 리듬과 음정 전환 보존)
       const smoothed = new Float64Array(numFrames);
       smoothed.fill(NaN);
       for (let i = 0; i < numFrames; i++) {
         if (Number.isNaN(midiF[i])) continue;
         const wv = [];
-        for (let j = Math.max(0, i - medRad); j <= Math.min(numFrames - 1, i + medRad); j++) {
+        for (let j = Math.max(0, i - 1); j <= Math.min(numFrames - 1, i + 1); j++) {
           if (!Number.isNaN(midiF[j])) wv.push(midiF[j]);
         }
         if (wv.length >= 2) smoothed[i] = medianOf(wv);
       }
 
-      // 연속 글리산도(흘림음) 프레임 표시
-      const isGliding = new Uint8Array(numFrames);
-      if (cleanupMode !== "off") {
-        const slopeTh = cleanupMode === "clean" ? 0.085 : 0.13;
-        for (let i = 2; i < numFrames - 2; i++) {
-          const s0 = smoothed[i - 2], s1 = smoothed[i - 1], s2 = smoothed[i], s3 = smoothed[i + 1], s4 = smoothed[i + 2];
-          if (Number.isNaN(s0) || Number.isNaN(s1) || Number.isNaN(s2) || Number.isNaN(s3) || Number.isNaN(s4)) continue;
-          const span = s4 - s0;
-          if (Math.abs(span) >= 4.0 * slopeTh) {
-            const sgn = span > 0 ? 1.0 : -1.0;
-            const d0 = (s1 - s0) * sgn, d1 = (s2 - s1) * sgn, d2 = (s3 - s2) * sgn, d3 = (s4 - s3) * sgn;
-            const posCnt = (d0 >= 0.05 ? 1 : 0) + (d1 >= 0.05 ? 1 : 0) + (d2 >= 0.05 ? 1 : 0) + (d3 >= 0.05 ? 1 : 0);
-            if (d0 >= -0.02 && d1 >= -0.02 && d2 >= -0.02 && d3 >= -0.02 && posCnt >= 3) isGliding[i] = 1;
-          }
-        }
-      }
-
       const hopSec = hopLen / sr;
       const minFrames = Math.max(2, Math.floor((minNoteMs / 1000.0) / hopSec));
-      const pitchTh = cleanupMode === "clean" ? 0.78 : 0.65;
       let notes = [];
       let curStart = -1, curMidi = 0, dipArmed = false;
 
       function flushNote(a, b) {
         if (b - a < minFrames) return;
-        if (cleanupMode !== "off") {
-          let gCnt = 0;
-          for (let k = a; k < b; k++) gCnt += isGliding[k];
-          if (gCnt / (b - a) > 0.60 && (b - a) * hopSec < 0.22) return;
-        }
         const segM = [];
         let dbSum = 0;
         for (let k = a; k < b; k++) {
@@ -1727,7 +1698,7 @@
         const baseMidi = clamp(Math.round(medianOf(segM)), 30, 96);
         const avgDb = dbSum / (b - a);
         const vel = clamp(0.66 + 0.30 * ((avgDb + 26.0) / 26.0), 0.60, 0.96);
-        notes.push({ start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, avgDb, source: "orig" });
+        notes.push({ start: a * hopSec, end: b * hopSec, midi: baseMidi, vel, source: "orig" });
       }
 
       for (let i = 0; i < numFrames; i++) {
@@ -1739,12 +1710,13 @@
         if (curStart === -1) {
           curStart = i; curMidi = Math.round(val); dipArmed = false;
         } else {
-          const diffP = Math.abs(val - curMidi);
-          let pitchChanged = false;
-          if (diffP >= 1.25) pitchChanged = true;
-          else if (diffP >= pitchTh && i + 1 < numFrames && !Number.isNaN(smoothed[i + 1]) && Math.abs(smoothed[i + 1] - curMidi) >= pitchTh * 0.9) {
-            pitchChanged = true;
+          // 초반 3프레임 스쿱 진입 음정 안정화
+          if (i - curStart <= 3 && Math.abs(val - curMidi) <= 0.85) {
+            const initVals = [];
+            for (let k = curStart; k <= i; k++) if (!Number.isNaN(smoothed[k])) initVals.push(smoothed[k]);
+            if (initVals.length) curMidi = Math.round(medianOf(initVals));
           }
+          const pitchChanged = Math.abs(val - curMidi) >= 0.65;
           let reattack = false;
           if (i - curStart >= minFrames && i >= 4) {
             let prevPeak = -999;
@@ -1760,26 +1732,28 @@
       }
       if (curStart !== -1) flushNote(curStart, numFrames);
 
-      // 고립된 1옥타브 하락 보정
+      // 양방향 고립 옥타브 튐 보정 (-12 하락 & +12 급등 모두 교정)
       if (notes.length >= 3) {
-        const regP65 = percentileOf(notes.map((n) => n.midi), 65);
+        const regMed = medianOf(notes.map((n) => n.midi));
         for (let idx = 0; idx < notes.length; idx++) {
           const m = notes[idx].midi;
-          if (regP65 - m >= 9.5 && Math.abs((m + 12) - regP65) <= 6.0) {
-            const nb = [];
-            if (idx > 0) nb.push(notes[idx - 1].midi);
-            if (idx + 1 < notes.length) nb.push(notes[idx + 1].midi);
-            if (nb.length && Math.min(...nb) - m >= 8.0) notes[idx].midi = m + 12;
+          const nb = [];
+          if (idx > 0) nb.push(notes[idx - 1].midi);
+          if (idx + 1 < notes.length) nb.push(notes[idx + 1].midi);
+          if (!nb.length) continue;
+          if (Math.min(...nb) - m >= 9 && Math.abs((m + 12) - regMed) < Math.abs(m - regMed)) {
+            notes[idx].midi = m + 12;
+          } else if (m - Math.max(...nb) >= 9 && Math.abs((m - 12) - regMed) < Math.abs(m - regMed)) {
+            notes[idx].midi = m - 12;
           }
         }
       }
 
-      // 보컬 흘림음·계단음·비브라토 정리
+      // 정밀 보컬 정리: 진짜 2음 반음·끝음은 절대 지우지 않고 비브라토와 3연속 계단음만 정리
       if (cleanupMode !== "off" && notes.length >= 2) {
-        const maxStairMs = cleanupMode === "clean" ? 145.0 : 105.0;
-        const maxVibMs = cleanupMode === "clean" ? 135.0 : 90.0;
+        const maxVibMs = cleanupMode === "clean" ? 115.0 : 80.0;
+        const maxStairMs = cleanupMode === "clean" ? 125.0 : 90.0;
 
-        // A) 비브라토 샌드위치 합치기
         for (let pass = 0; pass < 3; pass++) {
           let changed = false;
           const out = [];
@@ -1790,15 +1764,10 @@
               notes[idx].midi === notes[idx + 2].midi &&
               Math.abs(notes[idx + 1].midi - notes[idx].midi) <= 1 &&
               (notes[idx + 1].end - notes[idx + 1].start) * 1000.0 <= maxVibMs &&
-              notes[idx + 1].start - notes[idx].end <= 0.065 &&
-              notes[idx + 2].start - notes[idx + 1].end <= 0.065
+              notes[idx + 1].start - notes[idx].end <= 0.055 &&
+              notes[idx + 2].start - notes[idx + 1].end <= 0.055
             ) {
-              out.push({
-                ...notes[idx],
-                end: notes[idx + 2].end,
-                vel: Math.max(notes[idx].vel, notes[idx + 2].vel),
-                avgDb: Math.max(notes[idx].avgDb, notes[idx + 2].avgDb),
-              });
+              out.push({ ...notes[idx], end: notes[idx + 2].end, vel: Math.max(notes[idx].vel, notes[idx + 2].vel) });
               idx += 3; changed = true;
             } else {
               out.push(notes[idx]); idx++;
@@ -1808,7 +1777,7 @@
           if (!changed) break;
         }
 
-        // B) 반음 연속 계단음 체인 제거
+        // 3연속 이상 반음 계단음만 정리
         const keepB = new Array(notes.length).fill(true);
         let i = 0;
         while (i < notes.length) {
@@ -1818,11 +1787,11 @@
               const nd = (notes[j + 1].end - notes[j + 1].start) * 1000.0;
               const gap = notes[j + 1].start - notes[j].end;
               const dm = notes[j + 1].midi - notes[j].midi;
-              if (nd <= maxStairMs && gap <= 0.05 && Math.abs(dm) === 1 && (dir === 0 || dm === dir)) {
+              if (nd <= maxStairMs && gap <= 0.045 && Math.abs(dm) === 1 && (dir === 0 || dm === dir)) {
                 dir = dm; j++;
               } else break;
             }
-            if (j - i + 1 >= 2) {
+            if (j - i + 1 >= 3) {
               for (let k = i; k <= j; k++) keepB[k] = false;
               i = j + 1; continue;
             }
@@ -1831,28 +1800,14 @@
         }
         notes = notes.filter((_, k) => keepB[k]);
 
-        // C) 숨 빠지는 끝음 꼬리 흘림 제거
-        const keepC = new Array(notes.length).fill(true);
-        for (let k = 1; k < notes.length; k++) {
-          const cur = notes[k], prev = notes[k - 1];
-          const cMs = (cur.end - cur.start) * 1000.0, pMs = (prev.end - prev.start) * 1000.0;
-          const gPrev = cur.start - prev.end;
-          const gNext = k + 1 < notes.length ? notes[k + 1].start - cur.end : 9.9;
-          const drop = prev.midi - cur.midi;
-          if (cMs <= maxStairMs && pMs >= 220.0 && gPrev <= 0.05 && gNext >= 0.08 && drop >= 1 && drop <= 4 && prev.avgDb - cur.avgDb >= 3.5) {
-            keepC[k] = false;
-          }
-        }
-        notes = notes.filter((_, k) => keepC[k]);
-
-        // D) 초단기(<85ms) 슬라이드 경유음 제거
+        // 초단기(<72ms) 슬라이드 경유음 제거
         if (notes.length >= 3) {
           const cleaned = [];
           for (let idx = 0; idx < notes.length; idx++) {
             const n = notes[idx];
-            if ((n.end - n.start) * 1000.0 < 85.0 && idx > 0 && idx < notes.length - 1) {
+            if ((n.end - n.start) * 1000.0 < 72.0 && idx > 0 && idx < notes.length - 1) {
               const pN = notes[idx - 1], xN = notes[idx + 1];
-              if (n.start - pN.end <= 0.04 && xN.start - n.end <= 0.04) {
+              if (n.start - pN.end <= 0.035 && xN.start - n.end <= 0.035) {
                 if ((pN.midi < n.midi && n.midi < xN.midi) || (xN.midi < n.midi && n.midi < pN.midi)) continue;
               }
             }
@@ -1862,7 +1817,6 @@
         }
       }
 
-      for (const n of notes) delete n.avgDb;
       if (notes.length && notes[0].start > 0.35) {
         const shift = notes[0].start - 0.15;
         for (const n of notes) { n.start -= shift; n.end -= shift; }
@@ -2771,12 +2725,11 @@
     }
 
     // =========================================================
-    // 7. Microphone Recording (iOS Safari Hardened: MediaRecorder Primary + Calibrated PCM Fallback)
+    // 7. Microphone Recording (iOS Safari Clean Single-Blob MediaRecorder — Zero Timeslice Glitch!)
     // =========================================================
     function pickSupportedRecorderMime() {
       if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
       const cands = [
-        "audio/mp4;codecs=mp4a.40.2",
         "audio/mp4",
         "audio/webm;codecs=opus",
         "audio/webm",
@@ -2796,7 +2749,6 @@
         return;
       }
 
-      // iOS Safari 중요: getUserMedia를 먼저 호출해 하드웨어 오디오 세션이 확정된 뒤 전용 녹음 컨텍스트를 생성
       setStatus("마이크 권한을 확인하는 중...", "work");
 
       let stream;
@@ -2812,10 +2764,11 @@
         }
       }
 
-      // 1) 네이티브 MediaRecorder 우선 시작 (iOS/블루투스 샘플레이트 어긋남·프레임 누락 원천 차단)
+      // 1) 네이티브 MediaRecorder를 timeslice 없이 단일 파일로 시작 (iOS Safari MP4 파편화·음정 왜곡 원천 차단)
       state.mediaRecorder = null;
       state.mediaChunks = [];
       state.mediaMime = "";
+      let usingNativeRecorder = false;
       if (typeof MediaRecorder !== "undefined") {
         try {
           const mime = pickSupportedRecorderMime();
@@ -2824,14 +2777,15 @@
           mr.ondataavailable = (ev) => {
             if (ev.data && ev.data.size > 0) state.mediaChunks.push(ev.data);
           };
-          mr.start(250);
+          mr.start(); // timeslice 생략 -> 정지 시 완전한 단일 오디오 파일 생성
           state.mediaRecorder = mr;
+          usingNativeRecorder = true;
         } catch (_) {
           state.mediaRecorder = null;
         }
       }
 
-      // 2) 레벨 미터 + 안전 폴백용 독립 녹음 AudioContext (재생 컨텍스트와 완전 분리)
+      // 2) 레벨 미터 전용 독립 컨텍스트 (MediaRecorder 사용 시 ScriptProcessor를 붙이지 않아 iOS 버퍼 충돌 제거)
       const AC = window.AudioContext || window.webkitAudioContext;
       const recCtx = new AC();
       if (recCtx.state === "suspended") { try { await recCtx.resume(); } catch (_) {} }
@@ -2839,24 +2793,25 @@
       const source = recCtx.createMediaStreamSource(stream);
       const analyser = recCtx.createAnalyser();
       analyser.fftSize = 64;
-      const processor = recCtx.createScriptProcessor(4096, 1, 1);
-      const silentGain = recCtx.createGain();
-      silentGain.gain.value = 0;
+      source.connect(analyser);
 
       state.recChunks = [];
       state.recSampleRate = recCtx.sampleRate;
-      processor.onaudioprocess = (ev) => {
-        if (!state.isRecording) return;
-        if (ev.inputBuffer && ev.inputBuffer.sampleRate) {
-          state.recSampleRate = ev.inputBuffer.sampleRate;
-        }
-        state.recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
-      };
-
-      source.connect(analyser);
-      source.connect(processor);
-      processor.connect(silentGain);
-      silentGain.connect(recCtx.destination);
+      let processor = null;
+      let silentGain = null;
+      if (!usingNativeRecorder) {
+        processor = recCtx.createScriptProcessor(4096, 1, 1);
+        silentGain = recCtx.createGain();
+        silentGain.gain.value = 0;
+        processor.onaudioprocess = (ev) => {
+          if (!state.isRecording) return;
+          if (ev.inputBuffer && ev.inputBuffer.sampleRate) state.recSampleRate = ev.inputBuffer.sampleRate;
+          state.recChunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        };
+        source.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(recCtx.destination);
+      }
 
       state.recCtx = recCtx;
       state.recStream = stream;
@@ -2896,10 +2851,6 @@
       state.isRecording = false;
       state.isStoppingRec = true;
 
-      // 사용자 탭 제스처 안에서 재생 AudioContext 미리 활성화
-      const playCtx = ensureAudioCtx();
-      const elapsedSec = Math.max(0.05, (performance.now() - state.recStartTime) / 1000.0);
-
       if (state.recRaf) { cancelAnimationFrame(state.recRaf); state.recRaf = null; }
 
       $("recWrap").classList.remove("recording");
@@ -2910,7 +2861,7 @@
       $("recTimer").textContent = "녹음 오디오를 정리하는 중...";
       meterBars.forEach((b) => { b.style.height = "4px"; });
 
-      // 1) MediaRecorder 안전 종료 대기 (최대 1.5초 타임아웃)
+      // 1) MediaRecorder 종료 대기 (단일 완전 오디오 Blob 수신)
       const mr = state.mediaRecorder;
       state.mediaRecorder = null;
       if (mr && mr.state !== "inactive") {
@@ -2919,7 +2870,7 @@
           const finish = () => { if (!done) { done = true; resolve(); } };
           mr.addEventListener("stop", finish, { once: true });
           mr.addEventListener("error", finish, { once: true });
-          setTimeout(finish, 1500);
+          setTimeout(finish, 2000);
           try { mr.stop(); } catch (_) { finish(); }
         });
       }
@@ -2933,7 +2884,7 @@
       const capturedSr = state.recSampleRate;
       state.recChunks = [];
 
-      // 2) 마이크 트랙 & 독립 녹음 컨텍스트 즉시 해제 (아이폰 스피커 음량 원복)
+      // 2) 마이크 트랙 & 녹음 컨텍스트 완전히 닫기 (아이폰 스피커 음량 및 재생 세션 정상화)
       try { if (state.recProcessor) state.recProcessor.disconnect(); } catch (_) {}
       try { if (state.recSource) state.recSource.disconnect(); } catch (_) {}
       try { if (state.recSilentGain) state.recSilentGain.disconnect(); } catch (_) {}
@@ -2944,15 +2895,17 @@
       state.recCtx = state.recStream = state.recSource = state.recProcessor = state.recSilentGain = state.recAnalyser = null;
 
       try {
-        // 3) 우선 MediaRecorder 컨테이너 디코딩 시도 (정확한 하드웨어 샘플레이트 보장)
+        // 3) 깨끗한 재생 컨텍스트로 디코딩 (원본 그대로의 정확한 샘플레이트 유지)
+        const playCtx = ensureAudioCtx();
         let finalAudio = null;
+
         if (mediaChunks.length) {
           try {
             const blob = new Blob(mediaChunks, { type: mediaMime || "audio/mp4" });
-            if (blob.size > 300) {
+            if (blob.size > 200) {
               const ab = await blob.arrayBuffer();
-              const decoded = await playCtx.decodeAudioData(ab);
-              if (decoded && decoded.length > decoded.sampleRate * 0.25) {
+              const decoded = await playCtx.decodeAudioData(ab.slice(0));
+              if (decoded && decoded.length > decoded.sampleRate * 0.20) {
                 const len = decoded.length;
                 const mono = new Float32Array(len);
                 const chCnt = decoded.numberOfChannels;
@@ -2968,7 +2921,7 @@
           }
         }
 
-        // 4) MediaRecorder 실패 시 PCM 폴백 + 실제 경과시간 기반 샘플레이트 자동 보정
+        // 4) 구형 브라우저(MediaRecorder 미지원) 전용 PCM 폴백 (샘플레이트 임의 변조 제거)
         if (!finalAudio && pcmChunks.length) {
           let totalLen = 0;
           for (const c of pcmChunks) totalLen += c.length;
@@ -2976,14 +2929,7 @@
             const merged = new Float32Array(totalLen);
             let off = 0;
             for (const c of pcmChunks) { merged.set(c, off); off += c.length; }
-            let effSr = capturedSr;
-            if (elapsedSec > 0.5) {
-              const impliedSr = totalLen / elapsedSec;
-              if (Math.abs(impliedSr - capturedSr) / capturedSr > 0.12 && impliedSr >= 7500 && impliedSr <= 96000) {
-                effSr = impliedSr;
-              }
-            }
-            finalAudio = resampleMono(merged, effSr, TARGET_ANALYZE_SR);
+            finalAudio = resampleMono(merged, capturedSr, TARGET_ANALYZE_SR);
           }
         }
 
