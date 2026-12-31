@@ -677,6 +677,66 @@
     }
     .lyric-bars strong { color: var(--text); }
 
+    .src-toggle {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .src-btn {
+      border: none;
+      background: transparent;
+      color: var(--sub);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .src-btn.active {
+      background: var(--card);
+      color: var(--purple);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    .cut-editor {
+      margin-top: 9px;
+      padding: 10px 10px;
+      border-radius: 11px;
+      background: #FFF7F8;
+      border: 1px solid #FECDD3;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cut-editor.open { display: flex; }
+    .cut-info { font-size: 12px; font-weight: 800; color: var(--red); }
+    .cut-btns {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .cut-btn {
+      border: 1px solid #FFD3D8;
+      background: var(--card);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 7px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      flex: 1 1 auto;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .cut-btn:disabled { opacity: 0.38; pointer-events: none; }
+    .cut-btn-red { background: var(--red); border-color: var(--red); color: #fff; }
+    .cut-btn-purple { background: var(--purple); border-color: var(--purple); color: #fff; }
+
     .note-editor {
       margin-top: 9px;
       padding: 9px 10px;
@@ -897,7 +957,7 @@
         <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="메인 화면으로 이동">
           <img src="./icon-192.png" alt="Hum Studio" />
           <span class="brand-name">Hum Studio</span>
-          <span style="font-size:10.5px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 7px;border-radius:99px;">v6</span>
+          <span style="font-size:10.5px;font-weight:800;color:#7C5CFF;background:#F2EEFF;padding:2px 7px;border-radius:99px;">v7</span>
         </div>
 
         <div class="top-right">
@@ -938,9 +998,13 @@
           </div>
         </div>
 
-        <div class="rec-footer">
-          <label class="file-link" for="fileInput">📂 음성 파일 불러오기</label>
+        <div class="rec-footer" style="flex-wrap:wrap;">
+          <label class="file-link" for="fileInput">📂 파일 불러오기</label>
           <input type="file" id="fileInput" accept="audio/*,.m4a,.mp3,.wav,.ogg,.mp4,.mov" />
+          <div class="src-toggle" id="srcToggle">
+            <button class="src-btn active" data-src="hum" type="button">🎙 허밍</button>
+            <button class="src-btn" data-src="instrument" type="button">🎸 악기/파일</button>
+          </div>
           <span class="badge" id="keyBadge">키: -</span>
         </div>
       </section>
@@ -969,10 +1033,12 @@
       <section class="card">
         <div class="card-head">
           <span class="card-title">멜로디 한눈에 보기</span>
-          <div class="roll-tools">
-            <button class="meter-btn" id="btnMetro" type="button">🥁 박자음</button>
+          <div class="roll-tools" style="flex-wrap:wrap;">
+            <button class="meter-btn" id="btnCutMode" type="button">✂ 구간</button>
+            <button class="meter-btn" id="btnUndo" type="button" disabled>↩</button>
+            <button class="meter-btn" id="btnMetro" type="button">🥁 박자</button>
             <div class="zoom-toggle">
-              <button class="zoom-btn active" id="btnZoomFit" type="button">전체 보기</button>
+              <button class="zoom-btn active" id="btnZoomFit" type="button">전체</button>
               <button class="zoom-btn" id="btnZoomEdit" type="button">확대</button>
             </div>
           </div>
@@ -988,6 +1054,18 @@
 
         <div class="roll-scroll" id="rollScroll">
           <canvas id="pianoRoll" width="600" height="184"></canvas>
+        </div>
+
+        <div class="cut-editor" id="cutEditor">
+          <span class="cut-info" id="cutInfo">✂ 1번 탭: 시작점(편집점) · 2번 탭: 끝점 선택</span>
+          <div class="cut-btns">
+            <button class="cut-btn cut-btn-red" id="cutRipple" type="button" disabled>🗑 구간 삭제(당기기)</button>
+            <button class="cut-btn cut-btn-purple" id="cutKeep" type="button" disabled>✂ 여기만 남기기</button>
+            <button class="cut-btn" id="cutSilence" type="button" disabled>무음 비우기</button>
+            <button class="cut-btn" id="cutTrimL" type="button" disabled>← 앞 삭제</button>
+            <button class="cut-btn" id="cutTrimR" type="button" disabled>뒤 삭제 →</button>
+            <button class="cut-btn" id="cutClear" type="button">초기화</button>
+          </div>
         </div>
 
         <div class="rhythm-guide" id="rhythmGuide">
@@ -1078,7 +1156,7 @@
         </div>
 
         <div class="style-desc" id="styleDesc">
-          내 허밍의 리듬과 분위기를 그대로 살려 자연스럽게 뒷부분을 이어줍니다.
+          내 멜로디의 실제 리듬·박자·윤곽을 그대로 살려 동형진행·응답 프레이즈로 자연스럽게 이어줍니다.
         </div>
 
         <button class="btn btn-purple" id="btnExtend" type="button" style="width:100%;" disabled>
@@ -1205,8 +1283,8 @@
       synth: "신스 리드",
     };
     const STYLE_DESCS = {
-      similar: "내 허밍의 리듬과 분위기를 그대로 살려 자연스럽게 뒷부분을 이어줍니다.",
-      fresh: "같은 키 안에서 새로운 리듬과 넓은 음정 변화로 색다른 후렴·브릿지를 만듭니다.",
+      similar: "내 멜로디의 실제 리듬·박자·윤곽을 그대로 살려 동형진행·응답 프레이즈로 자연스럽게 이어줍니다.",
+      fresh: "내 박자와 코드 진행을 유지하면서 후렴·브릿지처럼 음역을 끌어올려 색다르게 전개합니다.",
     };
     const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
     const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
@@ -1255,9 +1333,15 @@
       instrument: "piano",
       octaveShift: 0,
       semitoneShift: 0,
+      sourceMode: "hum", // "hum" | "instrument"
       extendSec: 8,
       extendStyle: "similar",
+      rollCounter: 0,
       zoomMode: "fit", // "fit" (한눈에 보기) | "zoom" (확대)
+      cutMode: false,
+      cutA: null,
+      cutB: null,
+      undoStack: [],
 
       settings: {
         sensitivity: "sensitive",
@@ -1506,15 +1590,22 @@
     // =========================================================
     // 2. Smart Mic Pitch Extraction (Sensitive to Soft Hum, Rejects Faint Breath)
     // =========================================================
-    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs, cleanupMode = "clean") {
+    function extractMelodyNotes(audio, sr, sensitivity, minNoteMs, cleanupMode = "clean", sourceMode = "hum") {
       const trim = Math.min(Math.floor(sr * 0.025), Math.floor(audio.length / 16));
       if (!audio || audio.length - 2 * trim < Math.floor(sr * 0.16)) return [];
 
-      const presets = {
-        normal:    { gateDb: 32.0, absMin: 0.0040, snrDb: 5.0, yinMax: 0.36 },
-        sensitive: { gateDb: 40.0, absMin: 0.0016, snrDb: 3.0, yinMax: 0.44 },
-        ultra:     { gateDb: 46.0, absMin: 0.0008, snrDb: 1.5, yinMax: 0.50 },
-      };
+      const isInst = sourceMode === "instrument";
+      const presets = isInst
+        ? {
+            normal:    { gateDb: 28.0, absMin: 0.0055, snrDb: 6.0, yinMax: 0.23 },
+            sensitive: { gateDb: 34.0, absMin: 0.0028, snrDb: 4.0, yinMax: 0.28 },
+            ultra:     { gateDb: 40.0, absMin: 0.0014, snrDb: 2.5, yinMax: 0.34 },
+          }
+        : {
+            normal:    { gateDb: 32.0, absMin: 0.0040, snrDb: 5.0, yinMax: 0.36 },
+            sensitive: { gateDb: 40.0, absMin: 0.0016, snrDb: 3.0, yinMax: 0.44 },
+            ultra:     { gateDb: 46.0, absMin: 0.0008, snrDb: 1.5, yinMax: 0.50 },
+          };
       const cfg = presets[sensitivity] || presets.sensitive;
 
       const slicedLen = audio.length - 2 * trim;
@@ -1530,21 +1621,20 @@
         clean[i] = (Number.isFinite(v) ? v : 0) - mean;
       }
 
-      // v6: 55Hz~1800Hz (저음 바리톤 C2=65Hz, E2=82Hz 감쇠 방지)
       const hp = makeBiquad("highpass", Math.min(55.0, sr * 0.05), sr);
-      const lp = makeBiquad("lowpass", Math.min(1800.0, sr * 0.45), sr);
+      const lp = makeBiquad("lowpass", Math.min(isInst ? 2200.0 : 1800.0, sr * 0.45), sr);
       const filtered = applyFiltFilt(applyFiltFilt(clean, hp), lp);
 
-      // 이중 대역 모음 개방도(밝기) 신호: "미-미-미", "나-나-나", "라-라-라" 유성 자음 경계 분리
-      const loHp = makeBiquad("highpass", Math.min(65.0, sr * 0.05), sr);
-      const loLp = makeBiquad("lowpass", Math.min(430.0, sr * 0.40), sr);
-      const sigLo = applyFiltFilt(applyFiltFilt(clean, loHp), loLp);
+      let sigLo = null, sigHi = null;
+      if (!isInst) {
+        const loHp = makeBiquad("highpass", Math.min(65.0, sr * 0.05), sr);
+        const loLp = makeBiquad("lowpass", Math.min(430.0, sr * 0.40), sr);
+        sigLo = applyFiltFilt(applyFiltFilt(clean, loHp), loLp);
+        const hiHp = makeBiquad("highpass", Math.min(520.0, sr * 0.10), sr);
+        const hiLp = makeBiquad("lowpass", Math.min(3200.0, sr * 0.45), sr);
+        sigHi = applyFiltFilt(applyFiltFilt(clean, hiHp), hiLp);
+      }
 
-      const hiHp = makeBiquad("highpass", Math.min(520.0, sr * 0.10), sr);
-      const hiLp = makeBiquad("lowpass", Math.min(3200.0, sr * 0.45), sr);
-      const sigHi = applyFiltFilt(applyFiltFilt(clean, hiHp), hiLp);
-
-      // v6 핵심: 1536/768 창(저음 82Hz에서도 3주기 이상 안정 확보) + 128(5.8ms) 스텝(빠른 스타카토 정밀 대응)
       const frameLen = 1536, hopLen = 128, halfLen = 768, fftSize = 4096;
       const numFrames = Math.max(0, Math.floor((filtered.length - frameLen) / hopLen) + 1);
       if (numFrames === 0) return [];
@@ -1564,16 +1654,19 @@
           sumSq += v2;
           if (j >= fastOff && j < fastOff + fastLen) {
             fSumSq += v2;
-            const lv = sigLo[s + j], hv = sigHi[s + j];
-            lSumSq += lv * lv;
-            hSumSq += hv * hv;
+            if (!isInst) {
+              const lv = sigLo[s + j], hv = sigHi[s + j];
+              lSumSq += lv * lv; hSumSq += hv * hv;
+            }
           }
         }
         const r = Math.sqrt(sumSq / halfLen + 1e-12);
         const frVal = Math.sqrt(fSumSq / fastLen + 1e-12);
         rms[i] = r; fastRms[i] = frVal;
-        loRms[i] = Math.sqrt(lSumSq / fastLen + 1e-12);
-        hiRms[i] = Math.sqrt(hSumSq / fastLen + 1e-12);
+        if (!isInst) {
+          loRms[i] = Math.sqrt(lSumSq / fastLen + 1e-12);
+          hiRms[i] = Math.sqrt(hSumSq / fastLen + 1e-12);
+        }
         if (r > 1e-6) nonZeroRms.push(r);
         if (frVal > 1e-6) nonZeroFast.push(frVal);
       }
@@ -1586,23 +1679,20 @@
 
       const rmsDb = new Float64Array(numFrames);
       const fastDb = new Float64Array(numFrames);
+      const brightDb = new Float64Array(numFrames);
       const rawBright = new Float64Array(numFrames);
       for (let i = 0; i < numFrames; i++) {
         rmsDb[i] = 20.0 * Math.log10(Math.max(rms[i], 1e-10) / refRms);
         fastDb[i] = 20.0 * Math.log10(Math.max(fastRms[i], 1e-10) / fastRef);
-        rawBright[i] = 20.0 * Math.log10(Math.max(hiRms[i], 1e-6) / Math.max(loRms[i], 1e-6));
+        if (!isInst) rawBright[i] = 20.0 * Math.log10(Math.max(hiRms[i], 1e-6) / Math.max(loRms[i], 1e-6));
+      }
+      if (!isInst) {
+        for (let i = 0; i < numFrames; i++) {
+          brightDb[i] = 0.25 * rawBright[Math.max(0, i - 1)] + 0.5 * rawBright[i] + 0.25 * rawBright[Math.min(numFrames - 1, i + 1)];
+        }
       }
 
-      const brightDb = new Float64Array(numFrames);
-      for (let i = 0; i < numFrames; i++) {
-        const b0 = rawBright[Math.max(0, i - 1)];
-        const b1 = rawBright[i];
-        const b2 = rawBright[Math.min(numFrames - 1, i + 1)];
-        brightDb[i] = 0.25 * b0 + 0.5 * b1 + 0.25 * b2;
-      }
-
-      // 전 음역: 62 Hz (C2) ~ 1200 Hz (D6)
-      const tauMin = Math.max(2, Math.floor(sr / 1200.0));
+      const tauMin = Math.max(2, Math.floor(sr / (isInst ? 1500.0 : 1200.0)));
       const tauMax = Math.min(halfLen - 2, Math.floor(sr / 62.0));
 
       const xr = new Float64Array(fftSize), xi = new Float64Array(fftSize);
@@ -1611,8 +1701,8 @@
       const cs = new Float64Array(frameLen + 1);
       const cmndf = new Float64Array(halfLen);
 
-      // 1단계: 프레임별 다중 후보 YIN
       const frameCands = new Array(numFrames).fill(null);
+      const pureMidis = [];
 
       for (let i = 0; i < numFrames; i++) {
         if (rmsDb[i] < -cfg.gateDb || rms[i] < minAllowedRms) continue;
@@ -1678,11 +1768,12 @@
           if (midiVal < 36.0) regPen = (36.0 - midiVal) * 0.04;
           else if (midiVal > 79.0) regPen = (midiVal - 79.0) * 0.03;
 
-          scored.push([midiVal, 4.2 * vv + subPen + regPen]);
+          scored.push([midiVal, 4.2 * vv + subPen + regPen, vv]);
         }
 
         scored.sort((a, b) => a[1] - b[1]);
         const bestCost = scored[0][1];
+        if (scored[0][2] < 0.12) pureMidis.push(scored[0][0]);
         const topCands = [];
         for (const [mv, ec] of scored) {
           if (ec > bestCost + 1.45) break;
@@ -1693,10 +1784,17 @@
         if (topCands.length) frameCands[i] = topCands;
       }
 
-      // 2단계: 전역 비터비(Viterbi) 경로 추적
+      if (isInst && pureMidis.length >= 8) {
+        const regCenter = medianOf(pureMidis);
+        for (let i = 0; i < numFrames; i++) {
+          if (frameCands[i]) {
+            frameCands[i] = frameCands[i].map(([mv, ec]) => [mv, ec + Math.max(0.0, Math.abs(mv - regCenter) - 9.0) * 0.11]);
+          }
+        }
+      }
+
       const voicedIndices = [];
       for (let i = 0; i < numFrames; i++) if (frameCands[i]) voicedIndices.push(i);
-
       const midiF = new Float64Array(numFrames);
       midiF.fill(NaN);
 
@@ -1706,17 +1804,11 @@
         const dpBack = [new Array(frameCands[voicedIndices[0]].length).fill(-1)];
 
         for (let k = 1; k < vLen; k++) {
-          const prevIdx = voicedIndices[k - 1];
-          const curIdx = voicedIndices[k];
+          const prevIdx = voicedIndices[k - 1], curIdx = voicedIndices[k];
           const gapFrames = curIdx - prevIdx;
           const gapScale = gapFrames <= 10 ? 1.0 : (gapFrames <= 45 ? 0.72 : 0.45);
-
-          const prevCands = frameCands[prevIdx];
-          const curCands = frameCands[curIdx];
-          const prevDp = dpCost[k - 1];
-
-          const curDp = new Array(curCands.length);
-          const curBk = new Array(curCands.length);
+          const prevCands = frameCands[prevIdx], curCands = frameCands[curIdx], prevDp = dpCost[k - 1];
+          const curDp = new Array(curCands.length), curBk = new Array(curCands.length);
           for (let ci = 0; ci < curCands.length; ci++) {
             const mCur = curCands[ci][0], emitCur = curCands[ci][1];
             let bestC = 1e18, bestP = 0;
@@ -1726,15 +1818,13 @@
               if (dm <= 2.5) trans = 0.03 * dm;
               else if (dm <= 6.5) trans = 0.075 + 0.09 * (dm - 2.5);
               else if (dm <= 9.5) trans = 0.435 + 0.25 * (dm - 6.5);
-              else trans = 1.35 + 0.45 * (dm - 9.5);
+              else trans = (isInst ? 1.65 : 1.35) + 0.45 * (dm - 9.5);
               const tot = prevDp[pi] + trans * gapScale + emitCur;
               if (tot < bestC) { bestC = tot; bestP = pi; }
             }
-            curDp[ci] = bestC;
-            curBk[ci] = bestP;
+            curDp[ci] = bestC; curBk[ci] = bestP;
           }
-          dpCost.push(curDp);
-          dpBack.push(curBk);
+          dpCost.push(curDp); dpBack.push(curBk);
         }
 
         const lastRow = dpCost[vLen - 1];
@@ -1749,7 +1839,6 @@
         }
       }
 
-      // 3단계: 에너지 감응형 짧은 끊김 연결 (자음·스타카토 골짜기는 유지)
       for (let i = 1; i < numFrames - 2; i++) {
         if (Number.isNaN(midiF[i]) && !Number.isNaN(midiF[i - 1])) {
           for (const gap of [1, 2]) {
@@ -1758,7 +1847,7 @@
                 const edgeDb = Math.min(fastDb[i - 1], fastDb[i + gap]);
                 let midMin = 999;
                 for (let k = i; k < i + gap; k++) if (fastDb[k] < midMin) midMin = fastDb[k];
-                if (edgeDb - midMin < 4.0) {
+                if (edgeDb - midMin < (isInst ? 5.5 : 4.0)) {
                   for (let k = 0; k < gap; k++) {
                     midiF[i + k] = midiF[i - 1] + (midiF[i + gap] - midiF[i - 1]) * ((k + 1) / (gap + 1));
                   }
@@ -1770,7 +1859,6 @@
         }
       }
 
-      // 5프레임(29ms) 미디언 필터
       const smoothed = new Float64Array(numFrames);
       smoothed.fill(NaN);
       for (let i = 0; i < numFrames; i++) {
@@ -1782,9 +1870,9 @@
         if (wv.length >= 2) smoothed[i] = medianOf(wv);
       }
 
-      // 4단계: 이중 단서 로컬 피크 음표 분할
       const hopSec = hopLen / sr;
-      const minFrames = Math.max(3, Math.round((minNoteMs / 1000.0) / hopSec));
+      const effMinMs = isInst ? Math.max(minNoteMs, 65.0) : minNoteMs;
+      const minFrames = Math.max(3, Math.round((effMinMs / 1000.0) / hopSec));
       const minNasalFrames = Math.max(minFrames, Math.round(0.110 / hopSec));
       const localWin = 14;
 
@@ -1839,11 +1927,11 @@
       }
 
       const pitchTh = cleanupMode === "clean" ? 0.74 : 0.65;
+      const ampDropTh = isInst ? 7.2 : 5.5;
+      const ampRebTh = isInst ? 6.2 : 4.6;
 
       for (let i = 0; i < numFrames; i++) {
-        const val = smoothed[i];
-        const fdb = fastDb[i];
-        const bdb = brightDb[i];
+        const val = smoothed[i], fdb = fastDb[i], bdb = brightDb[i];
         if (Number.isNaN(val)) {
           if (curStart !== -1) { flushNote(curStart, i, curOnsetType); curStart = -1; dipArmed = false; brArmed = false; }
           continue;
@@ -1865,24 +1953,19 @@
           let locFPeak = -999;
           for (let k = locStart; k <= i; k++) if (fastDb[k] > locFPeak) locFPeak = fastDb[k];
           if (!dipArmed) {
-            if (i - curStart >= Math.max(3, minFrames - 2) && locFPeak - fdb >= 5.5) {
+            if (i - curStart >= Math.max(3, minFrames - 2) && locFPeak - fdb >= ampDropTh) {
               dipArmed = true; dipMinDb = fdb; dipIdx = i;
             }
           } else {
             if (fdb < dipMinDb) { dipMinDb = fdb; dipIdx = i; }
-            else if (fdb - dipMinDb >= 4.6 && dipIdx - curStart >= minFrames && i - dipIdx <= 18) {
-              if (lookaheadStaysOnPitch(i, curMidi, 8)) {
-                reattackAmp = true; splitAmp = dipIdx;
-              } else {
-                dipArmed = false;
-              }
-            } else if (i - dipIdx > 20) {
-              dipArmed = false;
-            }
+            else if (fdb - dipMinDb >= ampRebTh && dipIdx - curStart >= minFrames && i - dipIdx <= 18) {
+              if (lookaheadStaysOnPitch(i, curMidi, 8)) { reattackAmp = true; splitAmp = dipIdx; }
+              else dipArmed = false;
+            } else if (i - dipIdx > 20) dipArmed = false;
           }
 
           let reattackNasal = false, splitNasal = i;
-          if (curMidi <= 67 && !pChg && fdb > -14.0) {
+          if (!isInst && curMidi <= 67 && !pChg && fdb > -14.0) {
             let locBPeak = -999;
             for (let k = locStart; k <= i; k++) if (brightDb[k] > locBPeak) locBPeak = brightDb[k];
             if (!brArmed) {
@@ -1899,19 +1982,12 @@
                 }
                 const dropDepth = peakBeforeDip - brMinDb;
                 if (brIdx - curStart >= minNasalFrames && i - brIdx <= 16 && (reb >= 6.0 || (dropDepth >= 8.0 && reb >= 3.8))) {
-                  if (lookaheadStaysOnPitch(i, curMidi, 10)) {
-                    reattackNasal = true; splitNasal = brIdx;
-                  } else {
-                    brArmed = false;
-                  }
-                } else if (i - brIdx > 18) {
-                  brArmed = false;
-                }
+                  if (lookaheadStaysOnPitch(i, curMidi, 10)) { reattackNasal = true; splitNasal = brIdx; }
+                  else brArmed = false;
+                } else if (i - brIdx > 18) brArmed = false;
               }
             }
-          } else if (fdb <= -14.0) {
-            brArmed = false;
-          }
+          } else if (fdb <= -14.0) brArmed = false;
 
           if (pChg) {
             flushNote(curStart, i, curOnsetType);
@@ -1930,7 +2006,6 @@
       }
       if (curStart !== -1) flushNote(curStart, numFrames, curOnsetType);
 
-      // 고립 옥타브 튐 보정
       if (notes.length >= 3) {
         const regMed = medianOf(notes.map((n) => n.midi));
         for (let idx = 1; idx < notes.length - 1; idx++) {
@@ -1944,7 +2019,6 @@
         }
       }
 
-      // 5단계: v6 앵커 중심 보컬 정리 (스쿱·끝음 쏠림·비브라토·유령 글라이드 흡수 / 독립 스타카토 보존)
       if (cleanupMode !== "off" && notes.length >= 2) {
         const maxVibMs = cleanupMode === "clean" ? 135.0 : 85.0;
         const maxStairMs = cleanupMode === "clean" ? 130.0 : 90.0;
@@ -1952,7 +2026,6 @@
         const maxScoopMs = cleanupMode === "clean" ? 155.0 : 85.0;
         const maxTailMs = cleanupMode === "clean" ? 125.0 : 80.0;
 
-        // A) 비브라토 샌드위치 합치기 (정확히 ±1반음 & 새 어택 없음; 같은 음 "미-미-미" 보존)
         for (let pass = 0; pass < 3; pass++) {
           let changed = false;
           const out = [];
@@ -1982,7 +2055,6 @@
           if (!changed) break;
         }
 
-        // B) 3연속 이상 반음 계단음("하~아↘") 제거
         const keepB = new Array(notes.length).fill(true);
         let i = 0;
         while (i < notes.length) {
@@ -2005,7 +2077,6 @@
         }
         notes = notes.filter((_, k) => keepB[k]);
 
-        // C) 스마트 유령 글라이드 제거
         if (notes.length >= 3) {
           for (let pass = 0; pass < 2; pass++) {
             const cleaned = [notes[0]];
@@ -2016,10 +2087,11 @@
               const gapP = n.start - pN.end;
               const gapX = xN.start - n.end;
               const between = (pN.midi < n.midi && n.midi < xN.midi) || (xN.midi < n.midi && n.midi < pN.midi);
-              if (between && Math.abs(xN.midi - pN.midi) <= 4 && durMs <= maxGlideMs && gapP <= 0.075 && gapX <= 0.075) {
+              if (between && Math.abs(xN.midi - pN.midi) <= 7 && durMs <= maxGlideMs && gapP <= 0.075 && gapX <= 0.075) {
                 const dirPX = xN.midi > pN.midi ? 1.0 : -1.0;
                 const sameDirDrift = n._drift * dirPX;
-                const isSloping = sameDirDrift >= 0.34 || (durMs < 60.0 && (gapP <= 0.025 || gapX <= 0.025));
+                const isRingOverlap = !n._hasOnset && durMs <= 105.0 && (gapP <= 0.025 || gapX <= 0.025);
+                const isSloping = sameDirDrift >= 0.34 || (durMs < 60.0 && (gapP <= 0.025 || gapX <= 0.025)) || isRingOverlap;
                 if (isSloping && !(durMs >= 60.0 && sameDirDrift < 0.25 && gapP >= 0.025 && gapX >= 0.025)) {
                   removedAny = true; continue;
                 }
@@ -2032,7 +2104,6 @@
           }
         }
 
-        // D) 앞쪽 스쿱 진입음 흡수
         if (notes.length >= 2) {
           const outD = [];
           let idx = 0;
@@ -2059,7 +2130,6 @@
           notes = outD;
         }
 
-        // E) 뒷쪽 끝음 쏠림 흡수 (긴 음 끝의 ±1반음 짧은 꼬리 점 제거)
         if (notes.length >= 2) {
           const outE = [notes[0]];
           for (let idx = 1; idx < notes.length; idx++) {
@@ -2085,7 +2155,6 @@
           notes = outE;
         }
 
-        // F) 전환 직전 같은 음 꼬리 조각 병합
         if (notes.length >= 3) {
           const mergedOut = [notes[0]];
           for (let idx = 1; idx < notes.length; idx++) {
@@ -2307,36 +2376,38 @@
     function randRange(lo, hi) { return lo + Math.random() * (hi - lo); }
     function randChoice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
-    function generateMelodyContinuation(seedNotes, extraSec, style) {
-      if (!seedNotes || !seedNotes.length) return { notes: [], keyLabel: "C Major" };
+    function generateMelodyContinuation(seedNotes, extraSec, style, rollIdx = 0) {
+      if (!seedNotes || !seedNotes.length) return { notes: [], keyLabel: "C Major", recipeName: "" };
       const sorted = seedNotes.slice().sort((a, b) => a.start - b.start);
       const { root, mode, label: keyLabel } = detectKeyAndScale(sorted);
-
       const ivals = mode === "major" ? MAJOR_INTERVALS : MINOR_INTERVALS;
       const scalePcSet = new Set(ivals.map((iv) => (root + iv) % 12));
-      const chordPcSet = new Set((mode === "major" ? [0, 4, 7, 9] : [0, 3, 7, 10]).map((iv) => (root + iv) % 12));
-      const tonicPcSet = new Set([root, (root + (mode === "major" ? 4 : 3)) % 12, (root + 7) % 12]);
 
-      const durs = sorted.map((n) => Math.max(0.12, n.end - n.start));
-      const medDur = clamp(medianOf(durs), 0.22, 0.70);
-      const smallGaps = [];
-      for (let i = 0; i < sorted.length - 1; i++) {
-        const g = Math.max(0, sorted[i + 1].start - sorted[i].end);
-        if (g < 0.35) smallGaps.push(g);
-      }
-      const typicalGap = clamp(smallGaps.length ? medianOf(smallGaps) : 0.04, 0.02, 0.11);
+      const progs = mode === "major"
+        ? [
+            [[0, 2, 4], [4, 6, 1], [5, 0, 2], [3, 5, 0]],
+            [[3, 5, 0], [4, 6, 1], [2, 4, 6], [5, 0, 2]],
+            [[0, 2, 4], [5, 0, 2], [3, 5, 0], [4, 6, 1]],
+          ]
+        : [
+            [[0, 2, 4], [5, 0, 2], [2, 4, 6], [6, 1, 3]],
+            [[0, 2, 4], [6, 1, 3], [5, 0, 2], [4, 6, 1]],
+            [[3, 5, 0], [6, 1, 3], [2, 4, 6], [0, 2, 4]],
+          ];
+      const prog = progs[rollIdx % progs.length];
 
       const midis = sorted.map((n) => n.midi);
-      let lowM = Math.max(43, Math.min(...midis) - 4);
-      let highM = Math.min(84, Math.max(...midis) + (style === "fresh" ? 7 : 4));
-      if (highM - lowM < 12) {
+      const isFresh = style === "fresh";
+      let lowM = Math.max(30, Math.min(...midis) - (isFresh ? 4 : 3));
+      let highM = Math.min(90, Math.max(...midis) + (isFresh ? 8 : 5));
+      if (highM - lowM < 10) {
         const c = Math.floor((lowM + highM) / 2);
-        lowM = Math.max(43, c - 6); highM = Math.min(84, c + 6);
+        lowM = Math.max(30, c - 5); highM = Math.min(90, c + 5);
       }
 
       const ladder = [];
-      for (let m = Math.max(36, lowM); m <= Math.min(96, highM); m++) if (scalePcSet.has(m % 12)) ladder.push(m);
-      if (!ladder.length) for (let m = lowM; m <= highM; m++) ladder.push(m);
+      for (let m = lowM; m <= highM; m++) if (scalePcSet.has(m % 12)) ladder.push(m);
+      if (ladder.length < 5) { ladder.length = 0; for (let m = lowM; m <= highM; m++) ladder.push(m); }
       const maxIdx = ladder.length - 1;
 
       function nearestIdx(m) {
@@ -2348,133 +2419,194 @@
         return bestI;
       }
 
-      const seedSteps = midis.map(nearestIdx);
-      const motifs = [];
-      if (seedSteps.length >= 3) {
-        for (let k = 0; k < seedSteps.length - 2; k++) {
-          const mLen = Math.min(4, seedSteps.length - k);
-          const relSteps = [];
-          for (let j = 0; j < mLen - 1; j++) relSteps.push(seedSteps[k + j + 1] - seedSteps[k + j]);
-          if (relSteps.some((s) => s !== 0)) {
-            const relDurs = [];
-            for (let j = 0; j < mLen; j++) relDurs.push(clamp(durs[k + j] / medDur, 0.5, 1.9));
-            motifs.push({ relSteps, relDurs });
-          }
+      function degreeOfIdx(idx) {
+        const rel = ((ladder[idx] % 12) - root + 12) % 12;
+        let bestI = 0, bestD = 999;
+        for (let i = 0; i < ivals.length; i++) {
+          const d = Math.abs(ivals[i] - rel);
+          if (d < bestD) { bestD = d; bestI = i; }
         }
+        return bestI;
       }
 
-      const seamStart = sorted[sorted.length - 1].end + randRange(0.06, 0.16);
-      const totalSpan = Math.max(4.0, extraSec);
-      const targetEnd = seamStart + totalSpan;
-      let curT = seamStart;
-      let curIdx = nearestIdx(sorted[sorted.length - 1].midi);
-      const avgVel = clamp(sorted.reduce((a, n) => a + n.vel, 0) / sorted.length, 0.65, 0.88);
+      function pullToChord(idx, chordDegs, maxPull = 1) {
+        if (chordDegs.includes(degreeOfIdx(idx))) return idx;
+        for (let dist = 1; dist <= maxPull; dist++) {
+          const cands = [];
+          if (idx + dist <= maxIdx && chordDegs.includes(degreeOfIdx(idx + dist))) cands.push(idx + dist);
+          if (idx - dist >= 0 && chordDegs.includes(degreeOfIdx(idx - dist))) cands.push(idx - dist);
+          if (cands.length) return randChoice(cands);
+        }
+        return idx;
+      }
 
-      const isFresh = style === "fresh";
-      const rhythmChoices = isFresh ? [0.5, 0.5, 0.75, 1.0, 1.25, 1.5, 1.85] : [0.7, 0.85, 1.0, 1.0, 1.0, 1.2, 1.45];
-      const stepWeights = isFresh
-        ? [[0, 0.05], [1, 0.22], [-1, 0.22], [2, 0.16], [-2, 0.16], [3, 0.08], [-3, 0.08], [4, 0.04], [-4, 0.04]]
-        : [[0, 0.08], [1, 0.34], [-1, 0.34], [2, 0.12], [-2, 0.12], [3, 0.03], [-3, 0.03]];
-      const motifProb = isFresh ? 0.10 : 0.58;
+      function resolveTonic(idx, preferRoot = true) {
+        const tDegs = preferRoot ? [0] : [0, 2, 4];
+        let bestI = idx, bestD = 999;
+        for (let i = 0; i < ladder.length; i++) {
+          if (tDegs.includes(degreeOfIdx(i))) {
+            const d = Math.abs(i - idx);
+            if (d < bestD) { bestD = d; bestI = i; }
+          }
+        }
+        return bestI;
+      }
+
+      const bpSrc = sorted.length > 10 ? sorted.slice(-10) : sorted;
+      const bpDurs = bpSrc.map((n) => clamp(n.end - n.start, 0.08, 1.40));
+      const bpGaps = [];
+      for (let i = 0; i < bpSrc.length - 1; i++) bpGaps.push(clamp(bpSrc[i + 1].start - bpSrc[i].end, 0.0, 0.55));
+      const bpSteps = bpSrc.map((n) => nearestIdx(n.midi));
+      const bpRel = [];
+      for (let i = 0; i < bpSteps.length - 1; i++) bpRel.push(bpSteps[i + 1] - bpSteps[i]);
+      const medDur = clamp(medianOf(bpDurs), 0.14, 0.70);
+      const smallGaps = bpGaps.filter((g) => g < 0.25);
+      const typGap = clamp(smallGaps.length ? medianOf(smallGaps) : 0.04, 0.02, 0.12);
+      const avgVel = clamp(bpSrc.reduce((a, n) => a + (n.vel || 0.78), 0) / bpSrc.length, 0.65, 0.88);
+
+      const phraseBreath = clamp(bpGaps.length ? Math.max(...bpGaps) : 0.18, 0.12, 0.34);
+      const seamStart = sorted[sorted.length - 1].end + phraseBreath;
+      const targetEnd = seamStart + Math.max(3.5, extraSec);
 
       const genNotes = [];
-      let prevDelta = 0, sameCount = 0, phraseElapsed = 0, phraseLimit = randRange(2.5, 4.0);
+      let curT = seamStart;
+      let recName = "";
 
-      function pickNextStep(cIdx, pDelta, sCnt, preferChord, progress) {
-        const cands = [], wts = [];
-        // In "fresh" mode, lift melodic arch higher in the middle (chorus/bridge contour)
-        const targetCenter = isFresh ? maxIdx * (0.45 + 0.25 * Math.sin(progress * Math.PI)) : maxIdx * 0.5;
-        for (const [delta, baseW] of stepWeights) {
-          const nxt = cIdx + delta;
-          if (nxt < 0 || nxt > maxIdx) continue;
-          if (delta === 0 && sCnt >= 1) continue;
-          let w = baseW;
-          if (Math.abs(pDelta) >= 3) {
-            if (delta * pDelta < 0 && (Math.abs(delta) === 1 || Math.abs(delta) === 2)) w *= 2.8;
-            else if (Math.abs(delta) >= 3) w *= 0.22;
-          }
-          if (cIdx >= maxIdx - 2 && delta < 0) w *= 2.0;
-          else if (cIdx <= 2 && delta > 0) w *= 2.0;
-          else if (Math.abs(nxt - targetCenter) < Math.abs(cIdx - targetCenter)) w *= 1.28;
-          if (preferChord && chordPcSet.has(ladder[nxt] % 12)) w *= 1.8;
-          cands.push(delta); wts.push(Math.max(1e-4, w));
-        }
-        return cands.length ? weightedPick(cands, wts) : (cIdx === 0 ? 1 : -1);
-      }
+      if (!isFresh) {
+        const recipes = [
+          ["similar_answer", "같은 리듬·다른 엔딩"],
+          ["seq_up", "한 음 위로 동형진행"],
+          ["seq_down", "부드럽게 내려오는 동형진행"],
+          ["call_response", "리듬 유지·응답 멜로디"],
+        ];
+        const [recKey, rLabel] = recipes[rollIdx % recipes.length];
+        recName = rLabel;
 
-      function resolveCadenceIdx(cIdx) {
-        const tonicIdx = [];
-        for (let i = 0; i < ladder.length; i++) if (tonicPcSet.has(ladder[i] % 12)) tonicIdx.push(i);
-        if (!tonicIdx.length) return cIdx;
-        const close = tonicIdx.filter((i) => Math.abs(i - cIdx) > 0 && Math.abs(i - cIdx) <= 3);
-        const pool = close.length ? close : tonicIdx;
-        return weightedPick(pool, pool.map((i) => ((ladder[i] % 12) === root ? 2.4 : 1.0)));
-      }
+        const bpTotalDur = bpDurs.reduce((a, b) => a + b, 0) + bpGaps.reduce((a, b) => a + b, 0);
+        let phraseNum = 0;
+        while (curT < targetEnd - 0.35) {
+          const remaining = targetEnd - curT;
+          const chord = prog[phraseNum % prog.length];
+          const isLastPhrase = remaining <= bpTotalDur * 1.15;
 
-      let endedWithCadence = false;
-      while (curT < targetEnd - 0.55) {
-        const remaining = targetEnd - curT;
-        const progress = clamp((curT - seamStart) / totalSpan, 0, 1);
-
-        if (motifs.length && remaining > medDur * 2.8 && phraseElapsed < phraseLimit * 0.62 && Math.random() < motifProb) {
-          const chosen = randChoice(motifs);
-          const relSteps = Math.random() < 0.22 ? chosen.relSteps.map((s) => -s) : chosen.relSteps;
-          const relDurs = chosen.relDurs;
-          const cum = [0];
-          for (const st of relSteps) cum.push(cum[cum.length - 1] + st);
-          const minOk = Math.max(0, -Math.min(...cum)), maxOk = Math.min(maxIdx, maxIdx - Math.max(...cum));
-          if (minOk <= maxOk) {
-            let mIdx = clamp(curIdx + randChoice([-2, -1, 0, 1, 2]), minOk, maxOk);
-            for (let j = 0; j < relDurs.length; j++) {
-              if (curT >= targetEnd - 0.55) break;
-              const dur = clamp(medDur * relDurs[j] * randRange(0.92, 1.08), 0.16, 1.05);
-              const vel = clamp(avgVel + randRange(-0.07, 0.07), 0.58, 0.94);
-              sameCount = genNotes.length && ladder[mIdx] === genNotes[genNotes.length - 1].midi ? sameCount + 1 : 0;
-              genNotes.push({ start: curT, end: curT + dur, midi: ladder[mIdx], vel, source: "gen" });
-              curT += dur + typicalGap; phraseElapsed += dur + typicalGap; curIdx = mIdx;
-              if (j < relSteps.length) { const nxt = mIdx + relSteps[j]; prevDelta = nxt - mIdx; mIdx = nxt; }
+          let pDurs, pGaps, pRel, pStartIdx;
+          if (bpSrc.length === 1) {
+            pDurs = [medDur, medDur * 0.8, medDur * 0.8, medDur * 1.4];
+            pGaps = [typGap, typGap, typGap];
+            pRel = [1, 1, -1];
+            pStartIdx = bpSteps[0];
+          } else {
+            pDurs = bpDurs.slice(); pGaps = bpGaps.slice(); pRel = bpRel.slice();
+            if (recKey === "similar_answer") {
+              const shift = phraseNum % 2 === 0 ? 0 : randChoice([-1, 1]);
+              pStartIdx = clamp(bpSteps[0] + shift, 0, maxIdx);
+            } else if (recKey === "seq_up") {
+              const shift = phraseNum === 0 ? 1 : (phraseNum === 1 ? 2 : 0);
+              pStartIdx = clamp(bpSteps[0] + shift, 0, maxIdx);
+            } else if (recKey === "seq_down") {
+              const shift = phraseNum === 0 ? -1 : (phraseNum === 1 ? -2 : 0);
+              pStartIdx = clamp(bpSteps[0] + shift, 0, maxIdx);
+            } else {
+              pStartIdx = clamp(bpSteps[bpSteps.length - 1] + randChoice([-1, 0, 1]), 0, maxIdx);
+              pRel = pRel.map((s) => (Math.abs(s) <= 2 ? -s : (s > 0 ? -1 : 1)));
             }
-            continue;
           }
+
+          const idxs = [pStartIdx];
+          for (let j = 0; j < pRel.length; j++) {
+            let nxt = idxs[idxs.length - 1] + pRel[j];
+            if (j >= pRel.length - 2 && recKey === "similar_answer") {
+              if (!isLastPhrase) nxt += randChoice([-1, 1]);
+            } else if (Math.random() < 0.16 && j > 0) {
+              nxt += randChoice([-1, 1]);
+            }
+            if (nxt > maxIdx) nxt = maxIdx - Math.min(2, nxt - maxIdx);
+            else if (nxt < 0) nxt = Math.min(2, -nxt);
+            idxs.push(clamp(nxt, 0, maxIdx));
+          }
+
+          for (let j = 0; j < idxs.length; j++) {
+            if (j === 0 || pDurs[j] >= medDur * 1.15) idxs[j] = pullToChord(idxs[j], chord, 1);
+          }
+          if (isLastPhrase) {
+            idxs[idxs.length - 1] = resolveTonic(idxs[idxs.length - 1], true);
+            if (idxs.length >= 2 && idxs[idxs.length - 2] === idxs[idxs.length - 1]) {
+              idxs[idxs.length - 2] = clamp(idxs[idxs.length - 1] + randChoice([-1, 1]), 0, maxIdx);
+            }
+          } else {
+            idxs[idxs.length - 1] = pullToChord(idxs[idxs.length - 1], [1, 2, 4], 1);
+          }
+
+          for (let j = 0; j < idxs.length; j++) {
+            if (curT >= targetEnd - 0.18) break;
+            let dur = clamp(pDurs[j] * randRange(0.95, 1.05), 0.08, 1.45);
+            if (j === idxs.length - 1 && isLastPhrase) dur = clamp(Math.max(dur, medDur * 1.35), 0.28, 1.45);
+            const vel = clamp(avgVel + randRange(-0.05, 0.05) + (j === 0 ? 0.04 : 0), 0.60, 0.94);
+            genNotes.push({ start: curT, end: curT + dur, midi: ladder[idxs[j]], vel, source: "gen" });
+            curT += dur + (j < pGaps.length ? pGaps[j] : phraseBreath);
+          }
+          phraseNum++;
+          if (isLastPhrase) break;
         }
+      } else {
+        const freshRecipes = [["chorus_lift", "후렴 클라이맥스 전개"], ["bridge_flow", "브릿지 감성 전개"]];
+        const [recKey, rLabel] = freshRecipes[rollIdx % freshRecipes.length];
+        recName = rLabel;
+        const basePulse = clamp(medDur, 0.18, 0.55);
+        const pats = [
+          [0.75, 0.75, 1.0, 1.5, 0.75, 0.75, 1.5],
+          [1.0, 0.5, 0.5, 1.0, 1.0, 0.5, 1.5],
+          [0.5, 0.5, 1.0, 0.5, 0.5, 1.0, 1.75],
+        ];
+        const pat = pats[rollIdx % pats.length];
+        let curIdx = clamp(bpSteps[bpSteps.length - 1] + (recKey === "chorus_lift" ? 2 : 1), 0, maxIdx);
 
-        const durMult = randChoice(rhythmChoices);
-        let dur = clamp(medDur * durMult, 0.16, 1.10);
-        const isFinal = remaining <= dur + 0.65;
-        const isPhraseEnd = phraseElapsed + dur >= phraseLimit || isFinal;
+        let pNum = 0;
+        while (curT < targetEnd - 0.40) {
+          const chord = prog[pNum % prog.length];
+          const isLast = (targetEnd - curT) <= basePulse * 5.0;
+          for (let j = 0; j < pat.length; j++) {
+            if (curT >= targetEnd - 0.25) break;
+            const mult = pat[j];
+            let dur = clamp(basePulse * mult, 0.12, 1.25);
+            const progFrac = clamp((curT - seamStart) / Math.max(1.0, targetEnd - seamStart), 0, 1);
+            const archTarget = maxIdx * (0.48 + (recKey === "chorus_lift" ? 0.34 : 0.20) * Math.sin(progFrac * Math.PI));
 
-        let nxtIdx;
-        if (isFinal) {
-          nxtIdx = resolveCadenceIdx(curIdx);
-          dur = clamp(Math.max(dur, medDur * 1.45), 0.40, 1.35);
-          endedWithCadence = true;
-        } else {
-          const delta = pickNextStep(curIdx, prevDelta, sameCount, durMult >= 1.25 || isPhraseEnd, progress);
-          nxtIdx = clamp(curIdx + delta, 0, maxIdx);
-          sameCount = nxtIdx === curIdx ? sameCount + 1 : 0;
-          prevDelta = nxtIdx - curIdx;
-          if (isPhraseEnd) dur = clamp(dur * 1.22, 0.28, 1.20);
-        }
+            if (isLast && (curT + dur >= targetEnd - 0.55 || j === pat.length - 1)) {
+              const nxtIdx = resolveTonic(curIdx, true);
+              dur = clamp(Math.max(dur, basePulse * 1.45), 0.35, 1.35);
+              genNotes.push({ start: curT, end: curT + dur, midi: ladder[nxtIdx], vel: avgVel, source: "gen" });
+              curT = targetEnd;
+              break;
+            }
 
-        const vel = clamp(avgVel + randRange(-0.07, 0.07) + (isPhraseEnd ? 0.04 : 0), 0.56, 0.94);
-        genNotes.push({ start: curT, end: curT + dur, midi: ladder[nxtIdx], vel, source: "gen" });
-        curIdx = nxtIdx;
-
-        if (isFinal) break;
-        if (isPhraseEnd) {
-          curT += dur + randRange(0.18, 0.34);
-          phraseElapsed = 0; phraseLimit = randRange(2.5, 4.0);
-        } else {
-          curT += dur + typicalGap; phraseElapsed += dur + typicalGap;
+            const stepCands = [-3, -2, -1, 0, 1, 2, 3];
+            const wts = [];
+            for (const d of stepCands) {
+              const ni = curIdx + d;
+              if (ni < 0 || ni > maxIdx) { wts.push(0); continue; }
+              let w = d === 0 ? 0.06 : (Math.abs(d) === 1 ? 0.34 : (Math.abs(d) === 2 ? 0.20 : 0.08));
+              if (Math.abs(ni - archTarget) < Math.abs(curIdx - archTarget)) w *= 1.65;
+              if ((j === 0 || mult >= 1.0) && chord.includes(degreeOfIdx(ni))) w *= 2.1;
+              wts.push(w);
+            }
+            const sumW = wts.reduce((a, b) => a + b, 0);
+            const delta = sumW > 0 ? weightedPick(stepCands, wts) : 0;
+            const nxtIdx = clamp(curIdx + delta, 0, maxIdx);
+            const vel = clamp(avgVel + randRange(-0.06, 0.06) + (j === 0 ? 0.04 : 0), 0.60, 0.94);
+            genNotes.push({ start: curT, end: curT + dur, midi: ladder[nxtIdx], vel, source: "gen" });
+            curIdx = nxtIdx;
+            curT += dur + (j === pat.length - 1 ? phraseBreath : typGap);
+          }
+          pNum++;
         }
       }
 
-      if (!endedWithCadence) {
-        const nxtIdx = resolveCadenceIdx(curIdx);
-        const dur = clamp(medDur * 1.45, 0.42, 1.25);
-        genNotes.push({ start: curT, end: curT + dur, midi: ladder[nxtIdx], vel: avgVel, source: "gen" });
+      if (!genNotes.length) {
+        const tIdx = resolveTonic(bpSteps[bpSteps.length - 1], true);
+        genNotes.push({ start: seamStart, end: seamStart + 0.6, midi: ladder[tIdx], vel: avgVel, source: "gen" });
       }
-      return { notes: genNotes, keyLabel };
+      return { notes: genNotes, keyLabel, recipeName: recName };
     }
 
     // =========================================================
@@ -2903,7 +3035,13 @@
         }
       }
       $("btnMetro").classList.toggle("active", state.metronomeOn);
-      $("btnMetro").textContent = state.metronomeOn ? "🥁 박자음 ON" : "🥁 박자음";
+      $("btnMetro").textContent = state.metronomeOn ? "🥁 ON" : "🥁 박자";
+      $("btnCutMode").classList.toggle("active", state.cutMode);
+      $("btnCutMode").textContent = state.cutMode ? "✂ 편집중" : "✂ 구간";
+      $("btnUndo").disabled = state.undoStack.length === 0;
+      document.querySelectorAll("#srcToggle .src-btn").forEach((b) =>
+        b.classList.toggle("active", b.dataset.src === state.sourceMode)
+      );
 
       // Sync active pills
       const rh = $("rangeHint");
@@ -2955,7 +3093,7 @@
       setTimeout(() => {
         try {
           const extracted = extractMelodyNotes(
-            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs, state.settings.cleanupMode || "clean"
+            state.rawAudio, TARGET_ANALYZE_SR, state.settings.sensitivity, state.settings.minNoteMs, state.settings.cleanupMode || "clean", state.sourceMode
           );
           state.currentProjectId = null;
           state.currentTitle = "";
@@ -3465,6 +3603,28 @@
           ctx.fillText(midiToName(n.midi), x0 + 3, y0 + nh * 0.5);
         }
       });
+
+      // ✂ 구간 편집 선택 영역 / 편집점 표시
+      if (state.cutMode && state.cutA !== null) {
+        const xa = gW + state.cutA * state.pxPerSec;
+        if (state.cutB !== null && Math.abs(state.cutB - state.cutA) >= 0.08) {
+          const xb = gW + state.cutB * state.pxPerSec;
+          const xLo = Math.min(xa, xb), xHi = Math.max(xa, xb);
+          ctx.fillStyle = "rgba(240, 68, 82, 0.16)";
+          ctx.fillRect(xLo, 0, xHi - xLo, h);
+          ctx.strokeStyle = "#F04452";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(xLo, 0); ctx.lineTo(xLo, h); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(xHi, 0); ctx.lineTo(xHi, h); ctx.stroke();
+        } else {
+          ctx.save();
+          ctx.strokeStyle = "#F04452";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(xa, 0); ctx.lineTo(xa, h); ctx.stroke();
+          ctx.restore();
+        }
+      }
 
       // Playhead + 확대 모드에서 화면 자동 스크롤 추적
       if (playheadSec !== null) {
@@ -3976,18 +4136,160 @@
       document.querySelectorAll("#stylePills .pill").forEach((b) => b.classList.toggle("active", b === btn));
     });
 
+    function pushUndo() {
+      state.undoStack.push({
+        base: state.baseNotes.map((n) => ({ ...n })),
+        gen: state.generatedNotes.map((n) => ({ ...n })),
+        rawDur: state.rawDuration,
+      });
+      if (state.undoStack.length > 15) state.undoStack.shift();
+      $("btnUndo").disabled = false;
+    }
+
+    function undoEdit() {
+      if (!state.undoStack.length) return;
+      const snap = state.undoStack.pop();
+      state.baseNotes = snap.base;
+      state.generatedNotes = snap.gen;
+      state.rawDuration = snap.rawDur;
+      state.selectedIdx = null;
+      state.cutA = state.cutB = null;
+      updateCutEditor();
+      rebuildAndSynth("↩ 직전 상태로 되돌렸습니다.");
+    }
+
+    function updateCutEditor() {
+      const box = $("cutEditor");
+      box.classList.toggle("open", state.cutMode);
+      if (!state.cutMode) return;
+      const hasPoint = state.cutA !== null;
+      const hasRange = hasPoint && state.cutB !== null && Math.abs(state.cutB - state.cutA) >= 0.08;
+      if (hasRange) {
+        const t0 = Math.min(state.cutA, state.cutB), t1 = Math.max(state.cutA, state.cutB);
+        const cnt = state.notes.filter((n) => { const m = 0.5 * (n.start + n.end); return m >= t0 && m <= t1; }).length;
+        $("cutInfo").textContent = `✂ 선택 구간: ${t0.toFixed(2)}s ~ ${t1.toFixed(2)}s (${(t1 - t0).toFixed(2)}초 · ${cnt}음)`;
+      } else if (hasPoint) {
+        $("cutInfo").textContent = `✂ 편집점: ${state.cutA.toFixed(2)}s — [← 앞 삭제]/[뒤 삭제 →] 또는 한 번 더 탭해 끝점 선택`;
+      } else {
+        $("cutInfo").textContent = "✂ 1번 탭: 시작점(편집점) · 2번 탭: 끝점 선택";
+      }
+      $("cutRipple").disabled = !hasRange;
+      $("cutKeep").disabled = !hasRange;
+      $("cutSilence").disabled = !hasRange;
+      $("cutTrimL").disabled = !hasPoint;
+      $("cutTrimR").disabled = !hasPoint;
+    }
+
+    function applyCutAction(action) {
+      if (!state.notes.length || state.cutA === null) return;
+      let t0 = state.cutA, t1 = state.cutA;
+      if (action === "ripple" || action === "keep" || action === "silence") {
+        if (state.cutB === null) return;
+        t0 = Math.min(state.cutA, state.cutB);
+        t1 = Math.max(state.cutA, state.cutB);
+      }
+      pushUndo();
+
+      const filterList = (arr) => {
+        const out = [];
+        for (const n of arr) {
+          const mid = 0.5 * (n.start + n.end);
+          if (action === "ripple") {
+            if (mid < t0) {
+              const c = { ...n };
+              if (c.end > t0) c.end = Math.max(c.start + 0.05, t0);
+              out.push(c);
+            } else if (mid > t1) {
+              const shift = t1 - t0;
+              const ns = Math.max(0.05, n.start - shift);
+              out.push({ ...n, start: ns, end: Math.max(ns + 0.05, n.end - shift) });
+            }
+          } else if (action === "silence") {
+            if (!(mid >= t0 && mid <= t1)) out.push({ ...n });
+          } else if (action === "keep") {
+            if (mid >= t0 && mid <= t1) {
+              const ns = Math.max(0.0, n.start - t0) + 0.15;
+              out.push({ ...n, start: ns, end: Math.max(ns + 0.05, n.end - t0 + 0.15) });
+            }
+          } else if (action === "trim_before") {
+            if (mid >= t0) {
+              const ns = Math.max(0.0, n.start - t0) + 0.15;
+              out.push({ ...n, start: ns, end: Math.max(ns + 0.05, n.end - t0 + 0.15) });
+            }
+          } else if (action === "trim_after") {
+            if (mid <= t0) {
+              const c = { ...n };
+              if (c.end > t0) c.end = Math.max(c.start + 0.05, t0);
+              out.push(c);
+            }
+          }
+        }
+        return out;
+      };
+
+      state.baseNotes = filterList(state.baseNotes);
+      state.generatedNotes = filterList(state.generatedNotes);
+      state.rawDuration = 0;
+      state.selectedIdx = null;
+      state.cutA = state.cutB = null;
+      updateCutEditor();
+
+      const msgs = {
+        ripple: `🗑 ${t0.toFixed(1)}s~${t1.toFixed(1)}s 구간을 삭제하고 뒷부분을 당겨 붙였습니다.`,
+        keep: `✂ ${t0.toFixed(1)}s~${t1.toFixed(1)}s 구간만 남겼습니다.`,
+        silence: `🔇 ${t0.toFixed(1)}s~${t1.toFixed(1)}s 구간을 비웠습니다.`,
+        trim_before: `✂ ${t0.toFixed(1)}s 앞부분을 삭제했습니다.`,
+        trim_after: `✂ ${t0.toFixed(1)}s 뒷부분을 삭제했습니다.`,
+      };
+      rebuildAndSynth(msgs[action] || "편집 완료!");
+    }
+
+    $("srcToggle").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-src]");
+      if (!b || b.dataset.src === state.sourceMode) return;
+      state.sourceMode = b.dataset.src;
+      updateUIControls();
+      const lbl = state.sourceMode === "instrument" ? "🎸 악기/파일 모드" : "🎙 허밍 모드";
+      if (state.rawAudio) runExtractionNow(`[${lbl}] 재분석 완료!`);
+      else showToast(`${lbl}로 전환했어요.`);
+    });
+
+    $("btnCutMode").addEventListener("click", () => {
+      state.cutMode = !state.cutMode;
+      state.cutA = state.cutB = null;
+      if (state.cutMode) {
+        state.selectedIdx = null;
+        updateNoteEditor();
+        showToast("✂ 피아노 롤을 탭해 시작점·끝점을 지정하세요");
+      }
+      updateCutEditor();
+      updateUIControls();
+      drawPianoRoll();
+    });
+    $("btnUndo").addEventListener("click", undoEdit);
+    $("cutRipple").addEventListener("click", () => applyCutAction("ripple"));
+    $("cutKeep").addEventListener("click", () => applyCutAction("keep"));
+    $("cutSilence").addEventListener("click", () => applyCutAction("silence"));
+    $("cutTrimL").addEventListener("click", () => applyCutAction("trim_before"));
+    $("cutTrimR").addEventListener("click", () => applyCutAction("trim_after"));
+    $("cutClear").addEventListener("click", () => { state.cutA = state.cutB = null; updateCutEditor(); drawPianoRoll(); });
+
     $("btnExtend").addEventListener("click", () => {
       if (!state.baseNotes.length) return;
-      const { notes: gen, keyLabel } = generateMelodyContinuation(state.baseNotes, state.extendSec, state.extendStyle);
+      pushUndo();
+      const { notes: gen, keyLabel, recipeName } = generateMelodyContinuation(
+        state.baseNotes, state.extendSec, state.extendStyle, state.rollCounter
+      );
+      state.rollCounter++;
       state.generatedNotes = gen;
       state.detectedKey = keyLabel;
       state.selectedIdx = null;
-      const modeName = state.extendStyle === "fresh" ? "새롭게 전개" : "비슷하게 이어가기";
-      rebuildAndSynth(`🎲 [${modeName}] +${state.extendSec}초 (${gen.length}음) 추가! [♪ 추가분]으로 바로 들어보세요.`);
+      rebuildAndSynth(`🎲 [${recipeName}] +${state.extendSec}초 (${gen.length}음) 이어붙임! [♪ 추가분]으로 들어보세요.`);
     });
 
     $("btnCommit").addEventListener("click", () => {
       if (!state.generatedNotes.length) return;
+      pushUndo();
       for (const n of state.generatedNotes) state.baseNotes.push({ ...n, source: "orig" });
       state.baseNotes.sort((a, b) => a.start - b.start);
       state.generatedNotes = [];
@@ -3997,6 +4299,7 @@
 
     $("btnClearExt").addEventListener("click", () => {
       if (!state.generatedNotes.length) return;
+      pushUndo();
       state.generatedNotes = [];
       state.selectedIdx = null;
       rebuildAndSynth("랜덤 추가 구간을 지웠습니다.");
@@ -4004,17 +4307,36 @@
 
     $("btnReset").addEventListener("click", () => {
       if (!state.originalExtracted.length) return;
+      pushUndo();
       state.baseNotes = state.originalExtracted.map((n) => ({ ...n }));
       state.generatedNotes = [];
       state.selectedIdx = null;
       rebuildAndSynth("처음 추출된 원본 멜로디로 복원했습니다.");
     });
 
-    // Piano Roll tap edit
+    // Piano Roll tap edit OR Cut point placement
     $("pianoRoll").addEventListener("click", (e) => {
       if (!state.notes.length) return;
       const rect = $("pianoRoll").getBoundingClientRect();
-      const hit = hitTestNote(e.clientX - rect.left, e.clientY - rect.top);
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+
+      if (state.cutMode) {
+        const tSec = clamp((cx - state.keyGutter) / Math.max(state.pxPerSec, 6), 0, Math.max(state.displayDuration, 0.5));
+        if (state.cutA === null || (state.cutA !== null && state.cutB !== null)) {
+          state.cutA = tSec;
+          state.cutB = null;
+        } else if (Math.abs(tSec - state.cutA) < 0.08) {
+          state.cutB = null;
+        } else {
+          state.cutB = tSec;
+        }
+        updateCutEditor();
+        drawPianoRoll();
+        return;
+      }
+
+      const hit = hitTestNote(cx, cy);
       state.selectedIdx = hit === state.selectedIdx ? null : hit;
       updateNoteEditor();
       drawPianoRoll();
@@ -4025,6 +4347,7 @@
       const d = state.notes[state.selectedIdx];
       const backing = d.source === "gen" ? state.generatedNotes[d.refIdx] : state.baseNotes[d.refIdx];
       if (!backing) return;
+      pushUndo();
       fn(backing);
       rebuildAndSynth(msgFn(backing));
     }
@@ -4034,6 +4357,7 @@
     $("neShorter").addEventListener("click", () => editSelected((b) => { b.end = Math.max(b.start + 0.08, b.end - 0.12); }, () => "음표 길이를 줄였습니다."));
     $("neDel").addEventListener("click", () => {
       if (state.selectedIdx === null || !state.notes[state.selectedIdx]) return;
+      pushUndo();
       const d = state.notes[state.selectedIdx];
       if (d.source === "gen") state.generatedNotes.splice(d.refIdx, 1);
       else state.baseNotes.splice(d.refIdx, 1);
